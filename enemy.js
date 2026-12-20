@@ -9,6 +9,8 @@ function enemySpawn(typeId) {
   const spec = ENEMY_TYPES[typeId];
   let maxHp = spec.hp;
   if (typeId === 'bacteria') maxHp *= RULES.BACTERIA_GROWTH ** (game.wave - 1);
+  // 後期加成只套用一次，末波頭目另計原有倍率。
+  if (game.wave >= RULES.LATE_WAVE) maxHp *= RULES.LATE_HP_RATE;
   if (spec.isBoss && game.wave === WAVES.length) maxHp *= RULES.FINAL_BOSS_RATE;
   const enemy = {
     uid: gameNewId(), typeId, maxHp, hp: maxHp, pathIndex: 0, progress: 0,

@@ -350,6 +350,7 @@ function _controls() {
     ui.dirty = true;
   };
   ui.field.onblur = () => { game.cursor = null; ui.dirty = true; };
+  _el('advanced').title = '第 ' + RULES.LV2_UNLOCK_WAVE + ' 波起可召喚，每次固定 ' + unitSummonCost(2) + ' ATP';
   _el('basic').title = '每次增加 ' + RULES.SUMMON_STEP + ' ATP，最高 ' + RULES.SUMMON_MAX + ' ATP';
   _el('basic').onclick = () => _pickLevel(1);
   _el('advanced').onclick = () => _pickLevel(2);
@@ -620,7 +621,7 @@ function _initUI() {
     _open('怎麼守住心臟？');
     ui.content.innerHTML = `
       <h3>先召喚，再放置</h3>
-      <p>用 ATP 隨機召喚細胞，點選血管旁的加號放置。一級每次漲 ${RULES.SUMMON_STEP} ATP，上限 ${RULES.SUMMON_MAX}。二級第 3 波解鎖，每次固定 60 ATP。點敵人圖示可看剋制方式。按開始後，細胞會自動攻擊射程內走最前面的敵人。</p>
+      <p>用 ATP 隨機召喚細胞，點選血管旁的加號放置。一級每次漲 ${RULES.SUMMON_STEP} ATP，上限 ${RULES.SUMMON_MAX}。二級第 ${RULES.LV2_UNLOCK_WAVE} 波解鎖，每次固定 ${unitSummonCost(2)} ATP。第 ${RULES.LATE_WAVE} 波起，所有敵人血量乘以 ${RULES.LATE_HP_RATE}。點敵人圖示可看剋制方式。按開始後，細胞會自動攻擊射程內走最前面的敵人。</p>
       <h3>移動與合成</h3>
       <p>點一下細胞看射程，再點空格移動，或點同種同級的細胞合成。也能直接拖曳。一級隨機分化，二級可選擇進階方向，三級是最高級。</p>
       <h3>因應不同敵人</h3>

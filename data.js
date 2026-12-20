@@ -27,7 +27,7 @@ const FIELD_NOTES = {
   bacteria: ['Bacterium', '病原體', '細菌是單細胞微生物，其中部分種類會引發感染。', '用中性球清理，成群時可用 NET 定身。', '每波血量成長 20%。'],
   infected: ['Virus-infected cell', '受感染的宿主細胞', '病毒在宿主細胞內複製，免疫系統能辨識並清除受感染的細胞。', '毒殺 T、NK 和活化 NK 打全額，其餘攻擊只剩 25%。', '第 4 波起出現。'],
   parasite: ['Parasite', '病原體', '部分寄生蟲體型很大，單一吞噬細胞很難將它整個吞下。', '嗜酸性球傷害 2.5 倍，脫顆粒型 4 倍。', '第 6 波起出現，血厚、速度慢。'],
-  boss: ['Drug-resistant bacterium', '頭目', '抗藥性代表某些藥物不再有效。擊倒後分裂是遊戲設定。', '用巨噬 M1 集中輸出，後段留 NET 型中性球。', '第 5、10 波登場，末波血量加倍。擊倒後分裂成 4 隻細菌。']
+  boss: ['Drug-resistant bacterium', '頭目', '抗藥性代表某些藥物不再有效。擊倒後分裂是遊戲設定。', '用巨噬 M1 集中輸出，後段留 NET 型中性球。', '第 5、10 波登場，末波另有兩倍血量加成。擊倒後分裂成 4 隻細菌。']
 };
 
 const ROWS = 8;
@@ -43,8 +43,9 @@ const PATH = [
 
 const RULES = {
   START_ATP: 100, SUMMON_BASE: 20, SUMMON_STEP: 5, SUMMON_MAX: 40,
-  LV2_COST: 60, LV2_UNLOCK_WAVE: 3, RECYCLE_RATE: 0.3,
+  LV2_COST: 90, LV2_UNLOCK_WAVE: 3, RECYCLE_RATE: 0.3,
   RECYCLE_REFUND: [0, 6, 18, 48], RECYCLE_COOLDOWN: 30, START_HEALTH: 20,
+  LATE_WAVE: 7, LATE_HP_RATE: 1.5,
   INFECTED_DMG_RATE: 0.25, BACTERIA_GROWTH: 1.2, FINAL_BOSS_RATE: 2, SPLIT_COUNT: 4,
   MERGE_ODDS: {
     myeloid: { neutrophil: 0.5, monocyte: 0.3, eosinophil: 0.2 },
@@ -171,19 +172,19 @@ const UNIT_TYPES = {
 
 const ENEMY_TYPES = {
   bacteria: {
-    id: 'bacteria', name: '細菌', hp: 60, speed: 1, reward: 10, leakDamage: 1,
+    id: 'bacteria', name: '細菌', hp: 60, speed: 1, reward: 6, leakDamage: 1,
     isBoss: false, isInfected: false, color: '#9ede76'
   },
   infected: {
-    id: 'infected', name: '病毒感染細胞', hp: 100, speed: 0.8, reward: 15, leakDamage: 1,
+    id: 'infected', name: '病毒感染細胞', hp: 100, speed: 0.8, reward: 9, leakDamage: 1,
     isBoss: false, isInfected: true, color: '#bd95f9'
   },
   parasite: {
-    id: 'parasite', name: '寄生蟲', hp: 600, speed: 0.4, reward: 30, leakDamage: 1,
+    id: 'parasite', name: '寄生蟲', hp: 600, speed: 0.4, reward: 18, leakDamage: 1,
     isBoss: false, isInfected: false, color: '#ffbe64'
   },
   boss: {
-    id: 'boss', name: '抗藥性細菌（Boss）', hp: 2500, speed: 0.3, reward: 100, leakDamage: 5,
+    id: 'boss', name: '抗藥性細菌（Boss）', hp: 5000, speed: 0.3, reward: 60, leakDamage: 5,
     isBoss: true, isInfected: false, color: '#ef6879'
   },
 };

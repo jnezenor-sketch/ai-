@@ -1,0 +1,284 @@
+<!doctype html>
+<!-- 檔案：index.html -->
+<!-- 負責人：吳亮穎 -->
+<!-- 負責：直式戰場、遊戲操作面板與模組載入順序。 -->
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#b9e8dd">
+  <title>免疫塔防</title>
+  <style>
+    :root {
+      --ink: #183556;
+      --paper: #fffcf0;
+      --sea: #14756f;
+      --gold: #ffd454;
+      --edge: 3px solid var(--ink);
+      --board: min(416px, calc(60svh - 24px), 47vw);
+      color: var(--ink);
+      font-family: 'Microsoft JhengHei', 'PingFang TC', system-ui, sans-serif;
+      font-weight: 700;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100svh;
+      grid-template-columns: minmax(0, 1fr);
+      background: radial-gradient(ellipse at 49% 40%, #e5f9e4 5%, #b0e8dd 60%, #82cfcd);
+      display: grid;
+      place-items: center;
+      padding: 20px;
+    }
+    .sea { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: -1; }
+    .sea::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(#276e8230 1.2px, transparent 1.6px) 0 0/23px 23px;
+      mask-image: radial-gradient(ellipse, transparent, black);
+    }
+    .disc, .bubble, .germ { position: absolute; }
+    .disc {
+      width: clamp(80px, 13vw, 210px);
+      aspect-ratio: 1.45;
+      border: 3px solid #cc636b;
+      border-radius: 50%;
+      background: radial-gradient(ellipse, #ea6a73 25%, #ff9a8a 43%, #ffb0a0 49%, #ff837f 65%, #ff7772);
+      box-shadow: inset 1px 5px #ffd6ab99, 0 10px #d9606c, 0 13px #b45162, 0 23px 0 #28768618;
+      opacity: .8;
+    }
+    .disc.a { top: 8%; left: -4%; transform: rotate(33deg); }
+    .disc.b { right: -4%; bottom: 9%; transform: rotate(-37deg) scale(1.15); }
+    .disc.c { left: 14%; bottom: 7%; transform: rotate(-32deg) scale(.34); opacity: .46; }
+    .disc.d { right: 14%; top: 8%; transform: rotate(22deg) scale(.45); opacity: .4; }
+    .germ { width: clamp(80px, 12vw, 190px); opacity: .55; }
+    .germ.a { left: -2%; bottom: 14%; transform: rotate(-25deg); }
+    .germ.b { right: -2%; top: 18%; transform: rotate(24deg); }
+    .bubble { border-radius: 50%; background: #f3fff837; border: 2px solid #ffffff72; box-shadow: inset 3px 4px #feffed73; }
+    button { color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
+    button:focus-visible, canvas:focus-visible { outline: 4px solid #2355c1; outline-offset: 3px; }
+    button { border: var(--edge); border-radius: 16px; background: var(--paper); box-shadow: 0 4px 0 var(--ink); }
+    button:disabled { cursor: default; }
+    button:not(:disabled):active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+    @media (hover:hover) { button:not(:disabled):hover { filter: brightness(1.04); } }
+    h1, h2, h3, p { margin: 0; }
+    svg { width: 1.3em; height: 1.3em; vertical-align: middle; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+    .defs { position: absolute; width: 0; height: 0; }
+    .game {
+      width: min(100%, calc(var(--board) + 438px));
+      display: grid;
+      grid-template-columns: var(--board) minmax(0, 1fr);
+      grid-template-areas: 'map title' 'map hud' 'map actions' 'map start';
+      column-gap: clamp(22px, 3.3vw, 46px);
+      row-gap: 18px;
+      align-items: center;
+      user-select: none;
+    }
+    .board {
+      grid-area: map; position: relative; padding: 7px;
+      border: 4px solid var(--ink); border-radius: 34px;
+      background: #56bcb7; box-shadow: inset 0 4px #aff6df, 0 6px #163557, 0 16px 0 #2a597326;
+    }
+    #field { display: block; width: 100%; height: auto; border-radius: 23px; outline: var(--edge); touch-action: none; cursor: pointer; }
+    #field:focus-visible { outline: 4px solid #1268e2; }
+    #shade { position: absolute; inset: 8px; border-radius: 24px; background: #102b4b99; color: white; text-align: center; padding-top: 64%; font-size: 26px; pointer-events: none; }
+    .title { grid-area: title; display: flex; align-items: center; gap: 10px; }
+    h1 { flex: 1; white-space: nowrap; font-size: clamp(32px, 4.3vw, 53px); font-weight: 1000; letter-spacing: .02em; line-height: 1.3; transform: rotate(-3deg); color: #fffbe9; paint-order: stroke fill; -webkit-text-stroke: .14em var(--ink); text-shadow: 0 .095em var(--ink), 0 .17em #338f94; }
+    h1 span { color: #ffe073; }
+    .icon { border-radius: 50%; width: 44px; height: 44px; padding: 0; display: inline-grid; place-items: center; flex: none; }
+    .icon svg { width: 22px; height: 22px; }
+    .hud, .actions, dialog { border: var(--edge); background-color: var(--paper); border-radius: 24px; box-shadow: 0 5px var(--ink), 0 11px #1d4d6224; }
+    .hud { grid-area: hud; padding: 19px 20px 14px; }
+    .stats { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; }
+    .stat { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+    .stat svg, .price svg { width: 26px; height: 26px; }
+    .stat b { font-family: 'Trebuchet MS', sans-serif; font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; }
+    .stat small { font-size: 14px; color: #526478; }
+    #steps { display: flex; gap: 5px; margin: 14px 0 12px; }
+    #steps i { height: 9px; background: #d8e2dc; flex: 1; border-radius: 6px; }
+    #steps .past { background: #2eafa2; }
+    #steps .now { background: #ff9a56; outline: 2px solid #ab5338; }
+    #steps i:nth-child(5n) { border-radius: 3px; transform: skew(-16deg); }
+    .wave { display: flex; align-items: center; gap: 8px; min-height: 37px; }
+    .wave strong { font-size: 14px; color: #506275; }
+    #foes { display: flex; align-items: center; gap: 8px; flex: 1; }
+    .foe { display: inline-flex; align-items: center; font-size: 14px; white-space: nowrap; }
+    .foe canvas { width: 34px; }
+    .guide { border: 0; box-shadow: none; color: var(--sea); display: inline-flex; align-items: center; gap: 3px; padding: 4px; font-size: 14px; }
+    .actions { grid-area: actions; padding: 18px 18px 16px; }
+    .caption { display: flex; justify-content: space-between; align-items: center; min-height: 32px; gap: 6px; }
+    .caption h2 { font-size: 20px; }
+    #recycle { font-size: 13px; padding: 4px 9px; border-width: 2px; border-radius: 10px; box-shadow: 0 2px var(--ink); background: #ffdfd5; }
+    #recycle:disabled { opacity: .6; }
+    .cards { display: flex; gap: 13px; margin: 12px 0 18px; }
+    .summon { flex: 1; display: flex; align-items: center; flex-direction: column; justify-content: center; position: relative; min-width: 0; gap: 3px; padding: 10px 4px 12px; background: #8ce6cc; box-shadow: inset 0 -5px #56bda8, inset 0 4px #d8ffef, 0 4px var(--ink); }
+    .summon.second { background: #c6baf9; box-shadow: inset 0 -5px #a69adc, inset 0 4px #e5e1ff, 0 4px var(--ink); }
+    .summon canvas { width: clamp(62px, 10svh, 92px); transform: rotate(-9deg); }
+    .summon.second canvas { transform: rotate(9deg); }
+    .summon:disabled { filter: saturate(.48); }
+    .summon.second:disabled canvas { opacity: .65; }
+    .summon em { position: absolute; left: 9px; top: 6px; font-family: 'Trebuchet MS', sans-serif; font-style: normal; font-weight: 900; font-size: 14px; }
+    .summon strong { font-size: 18px; }
+    .price { display: flex; align-items: center; gap: 3px; justify-content: center; font-size: 14px; min-height: 23px; }
+    .price svg { width: 18px; height: 20px; }
+    .message { color: #364f65; line-height: 1.5; font-size: 14px; min-height: 42px; display: flex; align-items: center; gap: 9px; }
+    .message svg { color: #17867c; flex-shrink: 0; width: 23px; height: 23px; }
+    .start { grid-area: start; display: flex; gap: 13px; align-items: stretch; }
+    #go, .primary { background: var(--gold); box-shadow: inset 0 -5px #efa441, inset 0 4px #fff099, 0 4px var(--ink); font-size: 21px; font-weight: 900; flex: 1; padding: 15px 8px; }
+    #go { display: flex; align-items: center; justify-content: center; gap: 9px; }
+    #go:disabled { background: #e0ebe2; box-shadow: 0 4px var(--ink); }
+    #go svg { fill: currentColor; width: 20px; }
+    #speed { width: 70px; font: 900 22px 'Trebuchet MS', sans-serif; }
+    dialog { width: min(460px, 94vw); max-height: 88svh; padding: 20px; color: var(--ink); overscroll-behavior: contain; }
+    dialog::backdrop { background: #132d50a6; }
+    dialog h2 { font-size: 23px; }
+    dialog .icon { width: 35px; height: 35px; box-shadow: 0 2px var(--ink); }
+    #content { margin-top: 16px; font-size: 15px; line-height: 1.65; }
+    #content p { margin: 10px 0; }
+    #content h3 { font-size: 16px; color: #13756e; margin: 14px 0 4px; }
+    #content .entry { width: 100%; text-align: left; display: flex; align-items: center; border-top: 1px solid #c6d2cc; gap: 10px; padding: 10px 0; line-height: 1.55; }
+    #content button.entry { margin: 12px 0; padding: 10px; background: #cef5e8; border: 2px solid var(--ink); }
+    #content canvas { width: 52px; flex: none; }
+    #content small { display: block; font-size: 13px; color: #496179; }
+    #content .primary { width: 100%; margin: 10px 0; }
+    #content .result { text-align: center; font-size: 20px; }
+    #content .result canvas { display: block; width: 110px; margin: auto; }
+    [hidden] { display: none !important; }
+    @media (max-height: 710px) and (min-width: 761px) {
+      .game { row-gap: 13px; }
+      .hud, .actions { padding: 10px 14px; }
+      .summon canvas { width: 58px; }
+      .cards { margin: 7px 0 10px; }
+      h1 { font-size: 36px; }
+      #go { padding: 10px; }
+    }
+    @media (max-width: 760px) {
+      body { padding: 10px 10px 16px; }
+      .game {
+        width: min(100%, 430px);
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: 'title' 'hud' 'map' 'actions' 'start';
+        row-gap: 10px;
+      }
+      .board { width: min(100%, max(226px, calc((100svh - 345px) * .625))); padding: 5px; border-width: 3px; border-radius: 23px; justify-self: center; box-shadow: 0 3px var(--ink); }
+      #field { border-radius: 16px; outline-width: 2px; }
+      h1 { font-size: 27px; transform: none; }
+      .title { gap: 8px; }
+      .icon { width: 36px; height: 36px; box-shadow: 0 2px var(--ink); border-width: 2px; }
+      .icon svg { width: 18px; height: 18px; }
+      .hud, .actions { padding: 7px 11px; border-radius: 17px; border-width: 2px; box-shadow: 0 2px var(--ink); }
+      .stat b { font-size: 19px; }
+      .stat svg { width: 20px; height: 20px; }
+      .stat small, .wave strong, .guide, .foe { font-size: 12px; }
+      .wave { min-height: 25px; gap: 3px; }
+      #foes { gap: 4px; }
+      #steps { margin: 4px 0 2px; }
+      #steps i { height: 5px; }
+      .foe canvas { width: 24px; }
+      .caption h2 { font-size: 15px; }
+      .caption { min-height: 22px; }
+      .actions:has(#recycle:not([hidden])) { min-height: 112px; }
+      .actions .caption:has(#recycle[hidden]) { display: none; }
+      #recycle { font-size: 12px; padding: 2px 7px; }
+      .cards { gap: 9px; margin: 1px 0 6px; }
+      .actions:has(#recycle:not([hidden])) .cards { display: none; }
+      .summon { display: grid; grid-template-columns: 37% auto; gap: 0; justify-content: center; border-width: 2px; border-radius: 12px; padding: 5px 3px 7px; }
+      .summon canvas { width: 100%; max-width: 50px; grid-row: span 2; }
+      .summon em { display: none; }
+      .summon strong { font-size: 14px; }
+      .price { font-size: 12px; min-height: 17px; }
+      .price svg { width: 15px; height: 16px; }
+      .message { font-size: 12px; gap: 5px; line-height: 1.35; min-height: 32px; }
+      .message svg { width: 17px; }
+      #go { font-size: 17px; padding: 9px; }
+      #speed { font-size: 18px; }
+      .start { gap: 10px; }
+    }
+    @media (max-width: 760px) and (max-height: 710px) {
+      body { padding-block: 6px 9px; }
+      .game { row-gap: 7px; }
+      .hud, .actions { padding-block: 4px; }
+      .summon canvas { max-width: 40px; }
+      .cards { margin-bottom: 4px; }
+      .board { width: min(100%, max(205px, calc((100svh - 302px) * .625))); }
+      .message { min-height: 30px; }
+      .actions:has(#recycle:not([hidden])) { min-height: 95px; }
+    }
+    @media (max-width: 360px) {
+      .summon strong, .price { font-size: 12px; }
+      .wave strong { display: none; }
+      .hud, .actions { padding-inline: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="heart" viewBox="0 0 24 24"><path fill="#ff7383" d="M12 21C10 19 2 13 2 8a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 5-8 11-10 13Z"/></symbol>
+    <symbol id="bolt" viewBox="0 0 24 24"><path fill="#ffda50" d="M14 1 3 14h8l-1 9 11-14h-8Z"/></symbol>
+    <symbol id="flag" viewBox="0 0 24 24"><path d="M4 22V3"/><path fill="#69d5bc" d="M4 4Q8 1 12 4T21 4v11q-4 3-9 0T4 15Z"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="m5 3 15 9-15 9Z"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path d="M5 4h4v16H5ZM15 4h4v16h-4Z"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C9 3 4 3 2 4v15q5-2 10 1 5-3 10-1V4q-6-2-10 2v14"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></symbol>
+    <symbol id="help" viewBox="0 0 24 24"><path d="M7 8c0-8 13-7 10 0-1 3-5 2-5 7m0 5h.01" stroke-width="3"/></symbol>
+    <symbol id="again" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/></symbol>
+    <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 7h.01M12 11v6"/></symbol>
+  </svg>
+  <div class="sea" aria-hidden="true">
+    <i class="disc a"></i><i class="disc b"></i><i class="disc c"></i><i class="disc d"></i>
+    <canvas class="germ a" data-art="infected"></canvas><canvas class="germ b" data-art="bacteria"></canvas>
+  </div>
+  <main class="game">
+    <header class="title">
+      <h1>免疫<span>塔防</span></h1>
+      <button class="icon" id="helpBtn" aria-label="玩法說明" title="玩法說明"><svg><use href="#help"/></svg></button>
+      <button class="icon" id="reset" aria-label="重新開始" title="重新開始"><svg><use href="#again"/></svg></button>
+    </header>
+    <section class="hud" aria-label="戰況">
+      <div class="stats">
+        <div class="stat" title="波次"><svg><use href="#flag"/></svg>第 <b id="wave"></b> 波</div>
+        <div class="stat" title="健康值"><svg><use href="#heart"/></svg><b id="health"></b><small id="maxHealth"></small></div>
+        <div class="stat"><svg><use href="#bolt"/></svg><b id="atp"></b><small>ATP</small></div>
+      </div>
+      <div id="steps" aria-hidden="true"></div>
+      <div class="wave">
+        <strong id="waveLabel">本波敵人</strong><div id="foes"></div>
+        <button class="guide" id="guide"><svg><use href="#book"/></svg>圖鑑</button>
+      </div>
+    </section>
+    <div class="board">
+      <canvas id="field" tabindex="0" aria-label="免疫戰場。選擇召喚後點加號放置，也可以用方向鍵移動游標並按 Enter。"></canvas>
+      <div id="shade" hidden>已暫停</div>
+    </div>
+    <section class="actions" aria-label="細胞操作">
+      <div class="caption"><h2 id="selection">召喚細胞</h2><button id="recycle" hidden>回收</button></div>
+      <div class="cards">
+        <button class="summon" id="basic">
+          <em>Lv.1</em><canvas data-art="myeloid"></canvas><strong>前驅細胞</strong>
+          <span class="price"><svg><use href="#bolt"/></svg><span id="basicCost"></span></span>
+        </button>
+        <button class="summon second" id="advanced">
+          <em>Lv.2</em><canvas data-art="t_cell"></canvas><strong>二級細胞</strong>
+          <span class="price"><svg><use id="tierIcon" href="#lock"/></svg><span id="tierCost"></span></span>
+        </button>
+      </div>
+      <div class="message"><svg><use href="#info"/></svg><p id="message" role="status"></p></div>
+    </section>
+    <div class="start">
+      <button id="go"><svg><use id="goIcon" href="#play"/></svg><span id="goText">開始戰鬥</span></button>
+      <button id="speed" title="切換遊戲速度" aria-label="切換遊戲速度">1×</button>
+    </div>
+  </main>
+  <dialog id="modal" aria-labelledby="modalTitle">
+    <div class="caption"><h2 id="modalTitle"></h2><button class="icon" id="close" aria-label="關閉">✕</button></div>
+    <div id="content"></div>
+  </dialog>
+  <script src="data.js"></script>
+  <script src="map.js"></script>
+  <script src="enemy.js"></script>
+  <script src="unit.js"></script>
+  <script src="combat.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

@@ -1,6 +1,7 @@
-// 檔案:combat.js
-// 負責人:張善緯
-// 負責:找目標、攻擊冷卻、傷害計算
+// 檔案：combat.js
+// 負責人：張善緯
+// 負責：找目標、攻擊冷卻、傷害計算
+// 整合：吳亮穎接入細胞技能與命中提示，沿用原本的索敵和傷害計算。
 
 function _getEnemyPixelPosition(enemy) {
   if (!Array.isArray(PATH) || PATH.length === 0) {
@@ -80,10 +81,11 @@ function combatCalcDamage(unit, enemy) {
     return { amount: 0, isCrit: false };
   }
 
-  let damage = unitSpec.atk;
+  const bonus = unitAttackBonus(unit, enemy);
+  let damage = unitSpec.atk * bonus.damage;
   let isCrit = false;
 
-  if (Math.random() < unitSpec.critRate) {
+  if (Math.random() < unitSpec.critRate + bonus.crit) {
     damage *= unitSpec.critDmg;
     isCrit = true;
   }
@@ -100,7 +102,8 @@ function combatCalcDamage(unit, enemy) {
 }
 
 function _hit(unit, enemy, rate) {
-  const { amount } = combatCalcDamage(unit, enemy);
+  const { amount, isCrit } = combatCalcDamage(unit, enemy);
+  unitOnHit(unit, enemy, isCrit);
   enemyTakeDamage(enemy, amount * rate);
 }
 
@@ -134,7 +137,7 @@ function _attack(unit, unitSpec, targets) {
       _hit(unit, enemy, unitSpec.multiRate);
     }
   } else {
-    enemyTakeDamage(targets[0], combatCalcDamage(unit, targets[0]).amount);
+    _hit(unit, targets[0], 1);
   }
 }
 
@@ -175,6 +178,6 @@ function combatUpdate(dt) {
     _attack(unit, unitSpec, targets);
 
     // 用加的，保留這一格多扣的時間，攻速才不會變慢
-    unit.cooldown += 1 / unitSpec.atkSpeed;
+    unit.cooldown += 1 / (unitSpec.atkSpeed * unitSpeedRate(unit));
   }
 }

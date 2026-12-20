@@ -1,0 +1,571 @@
+// 檔案：main.js
+// 負責人：吳亮穎
+// 負責：唯一遊戲狀態、主迴圈、波次、操作與結算。
+
+const game = {};
+const ui = {};
+const _el = id => document.getElementById(id);
+
+// 做什麼：清空上一局資料，在第一波開始前讓玩家先佈陣。
+// 參數：無。
+// 回傳：無。
+function gameStart() {
+  if (!ui.ctx) _initUI();
+  if (ui.modal.open) ui.modal.close();
+  Object.assign(game, {
+    health: RULES.START_HEALTH, atp: RULES.START_ATP, wave: 1, state: 'ready',
+    summonCount: 0, units: [], enemies: [], kills: 0, serial: 0, recycleLeft: 0,
+    pending: null, selected: null, choice: null, shots: [], paused: false,
+    speed: RULES.SPEEDS[0], hint: '', hintLeft: 0, elapsed: 0,
+    cursor: null, drag: null, resultShown: false
+  });
+  ui.waveSeen = 0;
+  ui.last = null;
+  ui.debt = 0;
+  _draw();
+  if (!ui.running) {
+    ui.running = true;
+    requestAnimationFrame(_loop);
+  }
+}
+
+// 做什麼：取得本局唯一的編號。
+// 參數：無。
+// 回傳：流水號。
+function gameNewId() {
+  return ++game.serial;
+}
+
+// 做什麼：檢查和扣除 ATP。
+// 參數：n 是花費。
+// 回傳：是否交易成功。
+function gameSpendAtp(n) {
+  if (!Number.isFinite(n) || n < 0 || game.atp < n) return false;
+  game.atp -= n;
+  return true;
+}
+
+// 做什麼：加入擊倒或回收獎勵。
+// 參數：n 是獲得量。
+// 回傳：無。
+function gameAddAtp(n) {
+  game.atp += n;
+}
+
+// 做什麼：病原體進入心臟時結算，健康值不能變成負數。
+// 參數：n 是扣除量。
+// 回傳：無。
+function gameLoseHealth(n) {
+  game.health = Math.max(0, game.health - n);
+  if (!game.health) game.state = 'lose';
+}
+
+// 做什麼：限制補血上限。
+// 參數：n 是治療量。
+// 回傳：無。
+function gameHeal(n) {
+  game.health = Math.min(RULES.START_HEALTH, game.health + n);
+}
+
+// 做什麼：加入病原體，包含 Boss 分裂出來的小兵。
+// 參數：enemy 為新病原體。
+// 回傳：無。
+function gameAddEnemy(enemy) {
+  game.enemies.push(enemy);
+}
+
+// 做什麼：累計擊倒，漏怪不算。
+// 參數：無。
+// 回傳：無。
+function gameCountKill() {
+  game.kills++;
+}
+
+// 做什麼：只累計一級召喚次數。
+// 參數：無。
+// 回傳：無。
+function gameCountSummon() {
+  game.summonCount++;
+}
+
+// 做什麼：指定待放置細胞，放好後清空。
+// 參數：unit 是細胞或 null。
+// 回傳：無。
+function gameSetPending(unit) {
+  game.pending = unit;
+  game.selected = null;
+}
+
+// 做什麼：登記已放置的細胞。
+// 參數：unit 是場上的新細胞。
+// 回傳：無。
+function gameAddUnit(unit) {
+  game.units.push(unit);
+}
+
+// 做什麼：移除細胞，避免選到已消失的單位。
+// 參數：unit 是要移除的細胞。
+// 回傳：無。
+function gameRemoveUnit(unit) {
+  game.units = game.units.filter(u => u !== unit);
+  if (game.selected === unit) game.selected = null;
+  if (game.drag?.unit === unit) game.drag = null;
+}
+
+// 做什麼：啟動全場共用回收冷卻。
+// 參數：無。
+// 回傳：無。
+function gameStartRecycle() {
+  game.recycleLeft = RULES.RECYCLE_COOLDOWN;
+}
+
+// 做什麼：記下命中瞬間的位置，避免目標死亡後特效斷掉。
+// 參數：unit 來源、enemy 目標、crit 是否爆擊。
+// 回傳：無。
+function gameShowShot(unit, enemy, crit) {
+  game.shots.push({
+    from: mapTileToPixel(unit.row, unit.col), to: enemyPosition(enemy),
+    color: crit ? '#ffda39' : UNIT_TYPES[unit.typeId].color,
+    remaining: RULES.SHOT_DURATION
+  });
+}
+
+// 做什麼：開始目前待命的波次，避免重複按鈕跳波。
+// 參數：無。
+// 回傳：無。
+function gameNextWave() {
+  if (game.state !== 'ready' || game.pending) return;
+  game.state = 'playing';
+  game.selected = null;
+  game.hintLeft = 0;
+  game.group = 0;
+  game.sent = 0;
+  game.wait = 0;
+}
+
+function _spawnWave(dt) {
+  const groups = WAVES[game.wave - 1];
+  if (game.group >= groups.length) return;
+  game.wait -= dt;
+  if (game.wait > 0) return;
+  const group = groups[game.group];
+  enemySpawn(group.type);
+  game.wait += group.interval;
+  if (++game.sent >= group.count) {
+    game.group++;
+    game.sent = 0;
+  }
+}
+
+function _tick(dt) {
+  game.elapsed += dt;
+  game.recycleLeft = Math.max(0, game.recycleLeft - dt);
+  _spawnWave(dt);
+  enemyUpdate(dt);
+  if (game.state === 'lose') return;
+  unitUpdate(dt);
+  combatUpdate(dt);
+  game.enemies = game.enemies.filter(e => e.alive);
+  if (game.group < WAVES[game.wave - 1].length || game.enemies.length) return;
+  game.selected = null;
+  game.shots = [];
+  if (game.wave === WAVES.length) {
+    game.state = 'win';
+  } else {
+    game.state = 'ready';
+    game.wave++;
+    _hint('守住了！可以重新佈陣，再開始下一波。');
+  }
+}
+
+function _loop(now) {
+  const dt = ui.last === null ? 0 : Math.min((now - ui.last) / 1000, RULES.MAX_FRAME);
+  ui.last = now;
+  if (!ui.modal.open && !game.paused) {
+    // 待命且畫面沒有變化時，不必重畫整張地圖。
+    const repaint = game.state === 'playing' || game.hintLeft > 0 || game.drag?.moving || ui.dirty;
+    game.hintLeft = Math.max(0, game.hintLeft - dt);
+    if (game.state === 'playing') {
+      // 固定步長使切換倍速時，冷卻、漏怪和擊殺仍按相同順序計算。
+      ui.debt += dt * game.speed;
+      while (ui.debt >= RULES.STEP && game.state === 'playing') {
+        _tick(RULES.STEP);
+        ui.debt -= RULES.STEP;
+      }
+      for (const shot of game.shots) shot.remaining -= dt;
+      game.shots = game.shots.filter(s => s.remaining > 0);
+    }
+    if (repaint) _draw();
+    ui.dirty = false;
+  }
+  requestAnimationFrame(_loop);
+}
+
+function _draw() {
+  const ctx = ui.ctx;
+  mapDraw(ctx);
+  unitDraw(ctx);
+  enemyDraw(ctx);
+  for (const shot of game.shots) {
+    ctx.save();
+    ctx.globalAlpha = shot.remaining / RULES.SHOT_DURATION;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(shot.from.x, shot.from.y);
+    ctx.lineTo(shot.to.x, shot.to.y);
+    ctx.strokeStyle = MAP_INK;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = shot.color;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    mapCircle(ctx, shot.to.x, shot.to.y, 5, '#fffadd', MAP_INK);
+    ctx.restore();
+  }
+  if (game.cursor) {
+    const { x, y } = mapTileToPixel(game.cursor.row, game.cursor.col);
+    ctx.strokeStyle = '#176ba0';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x - TILE / 2 + 3, y - TILE / 2 + 3, TILE - 6, TILE - 6);
+  }
+  if (game.drag?.moving) {
+    mapSprite(ctx, UNIT_TYPES[game.drag.unit.typeId], game.drag.x, game.drag.y, TILE * 0.8);
+  }
+  _hud();
+  if (_ended() && !game.resultShown) _result();
+}
+
+function _ended() {
+  return game.state === 'win' || game.state === 'lose';
+}
+
+function _hint(message) {
+  game.hint = message;
+  game.hintLeft = RULES.HINT_DURATION;
+}
+
+function _pickLevel(level) {
+  const unit = unitSummon(level);
+  if (!unit) {
+    _hint('場上已滿，先合成或回收一個細胞。');
+  } else {
+    game.hintLeft = 0;
+  }
+  _draw();
+}
+
+function _chooseMerge(a, b) {
+  const spec = UNIT_TYPES[a.typeId];
+  const complete = id => {
+    game.choice = id;
+    const result = unitMerge(a, b);
+    game.choice = null;
+    game.selected = null;
+    if (result) _hint('合成成功！獲得 ' + UNIT_TYPES[result.typeId].name + '。');
+  };
+  if (spec.level === 1 || spec.evolvesTo.length === 1) {
+    complete(null);
+    return;
+  }
+  _open('選擇分化方向');
+  for (const id of spec.evolvesTo) {
+    const button = _entry(UNIT_TYPES[id], true);
+    button.onclick = () => {
+      complete(id);
+      ui.modal.close();
+      _draw();
+    };
+  }
+}
+
+function _activate(tile) {
+  if (!tile || game.paused || ui.modal.open || _ended()) return;
+  const { row, col } = tile;
+  const dest = unitAt(row, col);
+  const current = game.selected;
+  game.hintLeft = 0;
+  if (game.pending) {
+    if (!unitPlace(game.pending, row, col)) _hint('請選有加號的空格，血管和已佔用的位置不能放。');
+  } else if (dest && current && dest !== current && dest.typeId === current.typeId &&
+             UNIT_TYPES[current.typeId].level < 3) {
+    _chooseMerge(current, dest);
+  } else if (dest) {
+    game.selected = dest === current ? null : dest;
+  } else if (current && unitPlace(current, row, col)) {
+    game.selected = null;
+  } else {
+    game.selected = null;
+    _hint(mapIsPath(row, col) ? '這裡是血管，請把細胞放在旁邊的空格。' : '先召喚細胞，再選擇有加號的空格。');
+  }
+  _draw();
+}
+
+function _position(event) {
+  const box = ui.field.getBoundingClientRect();
+  const x = (event.clientX - box.left) * COLS * TILE / box.width;
+  const y = (event.clientY - box.top) * ROWS * TILE / box.height;
+  return { x, y, tile: mapPixelToTile(x, y) };
+}
+
+function _controls() {
+  ui.field.onpointerdown = event => {
+    if (game.paused || !event.isPrimary || event.button !== 0 || _ended()) return;
+    const { x, y, tile } = _position(event);
+    if (!tile) return;
+    game.cursor = null;
+    ui.field.setPointerCapture(event.pointerId);
+    game.drag = { x, y, tile, unit: unitAt(tile.row, tile.col), moving: false };
+  };
+  ui.field.onpointermove = event => {
+    if (!game.drag || game.pending || !event.isPrimary || !game.drag.unit) return;
+    const p = _position(event);
+    const d = game.drag;
+    if (!p.tile || d.tile.row !== p.tile.row || d.tile.col !== p.tile.col) d.moving = true;
+    d.x = p.x;
+    d.y = p.y;
+  };
+  ui.field.onpointerup = event => {
+    if (!event.isPrimary || !game.drag) return;
+    ui.dirty = true;
+    const drag = game.drag;
+    game.drag = null;
+    const { tile } = _position(event);
+    if (drag.moving) game.selected = drag.unit;
+    _activate(tile);
+  };
+  ui.field.onpointercancel = () => { game.drag = null; ui.dirty = true; };
+  ui.field.onkeydown = event => {
+    const pos = game.cursor || { row: 0, col: 0 };
+    if (event.key === 'Enter' || event.key === ' ') _activate(pos);
+    else if (event.key === 'Escape') game.selected = null;
+    else if (event.key === 'ArrowRight') pos.col = Math.min(COLS - 1, pos.col + 1);
+    else if (event.key === 'ArrowLeft') pos.col = Math.max(0, pos.col - 1);
+    else if (event.key === 'ArrowDown') pos.row = Math.min(ROWS - 1, pos.row + 1);
+    else if (event.key === 'ArrowUp') pos.row = Math.max(0, pos.row - 1);
+    else return;
+    event.preventDefault();
+    game.cursor = pos;
+    ui.dirty = true;
+  };
+  ui.field.onblur = () => { game.cursor = null; ui.dirty = true; };
+  _el('basic').onclick = () => _pickLevel(1);
+  _el('advanced').onclick = () => _pickLevel(2);
+  _el('recycle').onclick = () => {
+    const refund = unitRecycle(game.selected);
+    if (refund) _hint('已回收，取回 ' + refund + ' ATP。');
+    _draw();
+  };
+  _el('go').onclick = () => {
+    if (_ended()) _result();
+    else if (game.state === 'ready') gameNextWave();
+    else game.paused = !game.paused;
+    _draw();
+  };
+  _el('speed').onclick = () => {
+    const speeds = RULES.SPEEDS;
+    game.speed = speeds[(speeds.indexOf(game.speed) + 1) % speeds.length];
+    _hud();
+  };
+  document.addEventListener('visibilitychange', () => {
+    ui.last = null;
+    game.drag = null;
+    if (document.hidden && game.state === 'playing') game.paused = true;
+    _hud();
+  });
+}
+
+function _picture(spec) {
+  const icon = document.createElement('canvas');
+  _illustrate(icon, spec);
+  return icon;
+}
+
+function _illustrate(icon, spec) {
+  icon.width = icon.height = 180;
+  icon.setAttribute('aria-label', spec.name);
+  mapSprite(icon.getContext('2d'), spec, 90, 90, 180);
+}
+
+function _text(id, value) {
+  const element = _el(id);
+  if (element.textContent !== String(value)) element.textContent = value;
+}
+
+function _waveInfo() {
+  ui.waveSeen = game.wave;
+  _el('steps').replaceChildren();
+  WAVES.forEach((wave, i) => {
+    const mark = document.createElement('i');
+    mark.className = i + 1 === game.wave ? 'now' : i + 1 < game.wave ? 'past' : '';
+    _el('steps').append(mark);
+  });
+  const counts = {};
+  for (const { type, count } of WAVES[game.wave - 1]) counts[type] = (counts[type] || 0) + count;
+  _el('foes').replaceChildren();
+  for (const [id, count] of Object.entries(counts)) {
+    const enemy = ENEMY_TYPES[id];
+    const label = document.createElement('span');
+    label.className = 'foe';
+    label.title = enemy.name;
+    label.append(_picture(enemy), '×' + count);
+    _el('foes').append(label);
+  }
+  const locked = game.wave < RULES.LV2_UNLOCK_WAVE;
+  _el('tierIcon').setAttribute('href', locked ? '#lock' : '#bolt');
+  _text('tierCost', locked ? '第 ' + RULES.LV2_UNLOCK_WAVE + ' 波解鎖' : unitSummonCost(2) + ' ATP');
+}
+
+function _hud() {
+  if (ui.waveSeen !== game.wave) _waveInfo();
+  const playing = game.state === 'playing';
+  const disabled = _ended() || game.paused || !!game.pending;
+  const selected = game.selected;
+  _text('wave', game.wave);
+  _text('health', game.health);
+  _text('maxHealth', '/ ' + RULES.START_HEALTH);
+  _text('atp', game.atp);
+  _text('speed', game.speed + '×');
+  _text('basicCost', unitSummonCost(1) + ' ATP');
+  _el('basic').disabled = disabled || game.atp < unitSummonCost(1);
+  _el('advanced').disabled = disabled || game.wave < RULES.LV2_UNLOCK_WAVE || game.atp < unitSummonCost(2);
+  _el('shade').hidden = !game.paused;
+  _el('go').disabled = game.state === 'ready' && !!game.pending;
+  const action = _ended() ? '查看結算' : playing ? (game.paused ? '繼續戰鬥' : '暫停戰鬥') : '開始第 ' + game.wave + ' 波';
+  if (_el('goText').textContent !== action) {
+    _text('goText', action);
+    _el('goIcon').setAttribute('href', playing && !game.paused ? '#pause' : '#play');
+  }
+  _el('recycle').hidden = !selected || _ended();
+  _el('recycle').disabled = game.paused || game.recycleLeft > 0;
+  let title = '召喚細胞';
+  let message = '先召喚前驅細胞，再點血管旁的 ＋ 放置。';
+  if (game.units.length) message = '點選細胞可移動或回收，同種同級可拖曳合成。';
+  if (selected) {
+    const spec = UNIT_TYPES[selected.typeId];
+    title = spec.name;
+    const cost = RULES.RECYCLE_REFUND[spec.level];
+    _text('recycle', game.recycleLeft > 0 ? '回收冷卻 ' + Math.ceil(game.recycleLeft) + ' 秒' : '回收 +' + cost + ' ATP');
+    const effect = spec.id === 'regulatory_t' ? '一般攻擊' : spec.effect;
+    message = spec.name + '｜' + effect + '。再點一次取消選取。';
+  }
+  if (game.pending) {
+    title = '選擇位置';
+    message = '抽到「' + UNIT_TYPES[game.pending.typeId].name + '」，點選亮起的空格放置。';
+  }
+  if (game.hintLeft > 0) message = game.hint;
+  if (game.paused) message = '戰鬥已暫停，按「繼續戰鬥」恢復。';
+  if (_ended()) message = game.state === 'win' ? '成功守住心臟！' : '健康值歸零，再挑戰一次吧。';
+  _text('selection', title);
+  _text('message', message);
+}
+
+function _open(title) {
+  game.drag = null;
+  _text('modalTitle', title);
+  ui.content.replaceChildren();
+  ui.modal.showModal();
+  ui.modal.scrollTop = 0;
+}
+
+function _entry(spec, choose = false) {
+  const row = document.createElement(choose ? 'button' : 'div');
+  row.className = 'entry';
+  const body = document.createElement('div');
+  const info = document.createElement('small');
+  body.append(spec.name, info);
+  if (spec.level) {
+    const paths = spec.evolvesTo.map(id => UNIT_TYPES[id].name).join('、');
+    const skill = spec.id === 'regulatory_t' ? '目前使用一般攻擊，尚無過度發炎扣血規則' : spec.effect;
+    info.textContent = skill + '。攻擊 ' + spec.atk + '，攻速 ' + spec.atkSpeed +
+      '，射程 ' + spec.range + ' 格。' + (paths ? ' 可分化為' + paths + '。' : '');
+  } else {
+    info.textContent = '基礎血量 ' + spec.hp + '，速度 ' + spec.speed + ' 格／秒。擊倒 +' + spec.reward + ' ATP。';
+  }
+  row.append(_picture(spec), body);
+  ui.content.append(row);
+  return row;
+}
+
+function _guide() {
+  _open('細胞與病原體圖鑑');
+  for (const level of [1, 2, 3]) {
+    const section = document.createElement('h3');
+    section.textContent = 'Lv.' + level + ['',' 前驅細胞',' 分化細胞',' 進階細胞'][level];
+    ui.content.append(section);
+    for (const spec of Object.values(UNIT_TYPES)) {
+      if (spec.level === level) _entry(spec);
+    }
+  }
+  const section = document.createElement('h3');
+  section.textContent = '病原體';
+  ui.content.append(section);
+  for (const enemy of Object.values(ENEMY_TYPES)) _entry(enemy);
+}
+
+function _result() {
+  game.resultShown = true;
+  const win = game.state === 'win';
+  _open(win ? '防禦成功！' : '防線失守');
+  const result = document.createElement('div');
+  result.className = 'result';
+  result.append(_picture(win ? UNIT_TYPES.myeloid : ENEMY_TYPES.boss),
+    '第 ' + game.wave + ' 波 · 擊倒 ' + game.kills + ' 隻');
+  const score = document.createElement('p');
+  score.textContent = '剩餘健康值 ' + game.health + '，戰鬥時間 ' + Math.floor(game.elapsed) + ' 秒。';
+  ui.content.append(result, score);
+  _restartButton('再玩一局');
+}
+
+function _restartButton(label) {
+  const button = document.createElement('button');
+  button.className = 'primary';
+  button.textContent = label;
+  button.onclick = gameStart;
+  ui.content.append(button);
+}
+
+function _initUI() {
+  ui.field = _el('field');
+  ui.field.width = COLS * TILE * 2;
+  ui.field.height = ROWS * TILE * 2;
+  ui.ctx = ui.field.getContext('2d');
+  ui.ctx.scale(2, 2);
+  ui.modal = _el('modal');
+  ui.modal.onclose = () => { ui.dirty = true; ui.last = null; };
+  ui.content = _el('content');
+  _el('close').onclick = () => ui.modal.close();
+  _el('guide').onclick = _guide;
+  _el('reset').onclick = () => {
+    _open('重新開始？');
+    ui.content.textContent = '這一局的細胞、ATP 和波次都會重設。關閉視窗可繼續本局。';
+    _restartButton('確定重新開始');
+  };
+  _el('helpBtn').onclick = () => {
+    _open('怎麼守住心臟？');
+    ui.content.innerHTML = `
+      <h3>先召喚，再放置</h3>
+      <p>用 ATP 隨機召喚細胞，點選血管旁的加號放置。第一波前可以先放幾隻。按開始後，細胞會自動攻擊射程內走最前面的敵人。</p>
+      <h3>移動與合成</h3>
+      <p>點一下細胞看射程，再點空格移動，或點同種同級的細胞合成。也能直接拖曳。一級隨機分化，二級可選擇進階方向，三級是最高級。</p>
+      <h3>因應不同敵人</h3>
+      <p>擊倒敵人能取得 ATP。毒殺 T 和 NK 擅長對付病毒感染細胞，嗜酸性球擅長對付寄生蟲。Boss 倒下會分裂，記得在後段也留防線。</p>
+      <p>病原體到達心臟會扣健康值，守完所有波次就能獲勝。點倍速按鈕可切換速度。</p>
+      <h3>遊戲化簡化聲明</h3>
+      <p>合成代表分化與活化，真實免疫細胞不會兩個合成一個。抗體減速用來表現標記與中和。M1、M2 是連續光譜的簡化，多數樹突細胞有自己的前驅細胞，遊戲也省略了 T 細胞在胸腺成熟的過程。</p>`;
+  };
+  for (const icon of document.querySelectorAll('[data-art]')) {
+    const id = icon.dataset.art;
+    _illustrate(icon, UNIT_TYPES[id] || ENEMY_TYPES[id]);
+  }
+  for (let i = 0; i < 24; i++) {
+    const bubble = document.createElement('i');
+    bubble.className = 'bubble';
+    const size = 9 + i * 41 % 53;
+    bubble.style.cssText = 'width:' + size + 'px;height:' + size + 'px;left:' + (i * 29 % 99) +
+      '%;top:' + (i * 37 % 97) + '%';
+    document.querySelector('.sea').append(bubble);
+  }
+  _controls();
+}
+
+gameStart();

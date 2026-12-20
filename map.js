@@ -106,6 +106,57 @@ function _face(ctx, angry, big) {
   }
 }
 
+// 輪廓、細胞核和技能圖案是三種辨識線索，縮小後不只靠顏色。
+function _cellDetail(ctx, id) {
+  const paths = {
+    myeloid: 'M-16 -15 Q-14 -29 0 -20 T16 -15',
+    lymphoid: 'M-12 -17 Q0 -28 13 -17',
+    monocyte: 'M10 -24 C-25 -36 -27 -1 -6 -13',
+    neutrophil: 'M-17 -14 L0 -23 L17 -14',
+    eosinophil: 'M-13 -18 Q0 -7 13 -18',
+    b_cell: 'M-12 -31 L0 -20 L12 -31 M0 -20 V-10',
+    t_cell: 'M-14 -25 H14 M0 -25 V-10',
+    nk: 'M-16 -21 L-7 -11 L0 -24 L7 -11 L16 -21',
+    macrophage_m1: 'M-18 -24 L0 -12 L18 -24',
+    macrophage_m2: 'M-11 -20 H11 M0 -31 V-9',
+    dendritic: 'M0 -10 V-23 L-13 -32 M0 -23 L13 -32 M0 -18 L-18 -16 M0 -18 L18 -16',
+    neutrophil_net: 'M-20 -12 L-7 -30 M-6 -12 L7 -30 M8 -12 L19 -26 M-16 -25 H18 M-18 -17 H14',
+    neutrophil_charge: 'M5 -36 L-9 -20 H7 L-5 -6',
+    eosinophil_granule: 'M-19 -14 L-12 -26 L0 -14 L12 -26 L19 -14',
+    plasma: 'M-15 -31 L-7 -23 L1 -31 M-7 -23 V-12 M6 -22 L13 -16 L20 -22 M13 -16 V-10',
+    memory_b: 'M-11 -10 V-30 H11 V-10 L0 -17 Z',
+    helper_t: 'M0 -30 V-9 M-11 -20 H11',
+    cytotoxic_t: 'M-14 -30 L14 -10 M-14 -10 L14 -30',
+    regulatory_t: 'M-12 -27 L0 -31 L12 -27 Q12 -15 0 -8 Q-12 -15 -12 -27Z',
+    activated_nk: 'M-19 -27 L-10 -11 L0 -31 L10 -11 L19 -27'
+  };
+  const ink = ['macrophage_m2','helper_t'].includes(id) ? '#07826d' :
+    ['eosinophil','eosinophil_granule','neutrophil_charge','cytotoxic_t'].includes(id) ? '#bc4c48' : '#544688';
+  const thin = ['plasma','neutrophil_net','dendritic','regulatory_t'].includes(id);
+  _stroke(ctx, paths[id], ink, thin ? 4 : 7);
+  if (id === 'neutrophil' || id === 'myeloid') {
+    for (const x of [-16, 0, 16]) mapCircle(ctx, x, x ? -15 : -21, 7, '#407c99');
+  }
+  if (id === 'lymphoid') _oval(ctx, 0, -18, 17, 10, '#8472c1');
+  if (id.includes('eosinophil')) {
+    for (const sign of [-1, 1]) {
+      mapCircle(ctx, sign * 12, -19, 8, '#ba5962');
+      for (const y of [-12, 0, 12]) mapCircle(ctx, sign * 27, y, 3, '#ee7629');
+    }
+  }
+  if (id === 'neutrophil_charge' || id === 'cytotoxic_t' || id.includes('nk')) {
+    _stroke(ctx, 'M-35 -9 L-50 -22 L-44 -2 L-31 5 M35 -9 L50 -22 L44 -2 L31 5', MAP_INK, 5);
+  }
+  if (id === 'plasma' || id === 'b_cell') {
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.scale(side, 1);
+      _stroke(ctx, 'M25 -22 L35 -35 L32 -46 M35 -35 L46 -35', MAP_INK, 5);
+      ctx.restore();
+    }
+  }
+}
+
 function _makeSprite(spec) {
   const tile = document.createElement('canvas');
   tile.width = tile.height = 220;
@@ -134,11 +185,19 @@ function _makeSprite(spec) {
   gradient.addColorStop(0, '#fffef1');
   gradient.addColorStop(0.72, color);
   gradient.addColorStop(1, enemy ? color : '#6fbad1');
-  // 圓潤的細胞膜輪廓。高階細胞有更多分葉。
+  const shapes = {
+    myeloid: [6, 3], lymphoid: [3, 1], monocyte: [3, 5], neutrophil: [7, 4],
+    eosinophil: [4, 3], b_cell: [6, 1], t_cell: [4, 4], nk: [8, 5],
+    macrophage_m1: [5, 7], macrophage_m2: [6, 6], dendritic: [10, 11],
+    neutrophil_net: [8, 6], neutrophil_charge: [5, 5], eosinophil_granule: [12, 6],
+    plasma: [2, 5], memory_b: [4, 5], helper_t: [5, 6], cytotoxic_t: [3, 6],
+    regulatory_t: [7, 2], activated_nk: [9, 7]
+  };
+  const [lobes, depth] = shapes[spec.id] || [5, 2];
   ctx.beginPath();
   for (let i = 0; i <= 120; i++) {
     const a = Math.PI * i / 60;
-    const r = (enemy ? 34 : 40) + Math.sin(a * (enemy ? 5 : 5 + spec.level)) * (enemy ? 2 : 3);
+    const r = (enemy ? 34 : 40) + Math.sin(a * lobes) * depth;
     const x = r * Math.cos(a);
     const y = r * Math.sin(a);
     if (i === 0) ctx.moveTo(x, y);
@@ -148,31 +207,30 @@ function _makeSprite(spec) {
   _paint(ctx, gradient, MAP_INK, 4);
   if (!enemy) {
     mapCircle(ctx, 0, 0, 32, '#ffffffa6', '#ffffffc9', 2);
-    if (spec.line === 'myeloid') {
-      for (const x of [-14, 0, 14]) {
-        _oval(ctx, x, -20 + Math.abs(x) * 0.32, 9, 7, '#33969d', null, 0, x / 21);
+    _cellDetail(ctx, spec.id);
+    // 用外側剪影區分在小格子中同樣帶十字記號的兩種支援細胞。
+    if (spec.id === 'helper_t') {
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(side, 1);
+        _oval(ctx, 36, -21, 9, 17, '#fff4bb', MAP_INK, 3, 0.85);
+        _oval(ctx, 40, -11, 7, 12, '#fff4bb', MAP_INK, 3, 1.1);
+        ctx.restore();
       }
-    } else {
-      _oval(ctx, 1, -18, 17, 9, '#8171bc');
-      _oval(ctx, 6, -20, 9, 5, '#aa90d6');
+    }
+    if (spec.id === 'regulatory_t') {
+      _oval(ctx, 0, -39, 24, 7, null, MAP_INK, 8);
+      _oval(ctx, 0, -39, 24, 7, null, '#ffe982', 4);
     }
     for (const side of [-1, 1]) {
       _oval(ctx, 34 * side, 16, 9, 6, '#f7ffff', MAP_INK, 3, -side * 0.7);
-    }
-    if (spec.level >= 2) {
-      const crown = new Path2D('M-17 -31 L-20 -46 L-7 -40 L0 -52 L8 -40 L20 -46 L16 -31 Z');
-      ctx.fillStyle = spec.level === 3 ? '#ffd558' : '#f3faff';
-      ctx.fill(crown);
-      ctx.strokeStyle = MAP_INK;
-      ctx.lineWidth = 3;
-      ctx.stroke(crown);
     }
   } else {
     mapCircle(ctx, 18, -16, 6, '#34466142');
     mapCircle(ctx, 8, 22, 3, '#34466142');
   }
   _oval(ctx, -22, -19, 7, 3.6, '#ffffffdc', null, 0, -0.8);
-  _face(ctx, enemy, spec.isBoss);
+  _face(ctx, enemy || ['cytotoxic_t', 'nk', 'activated_nk', 'macrophage_m1'].includes(spec.id), spec.isBoss || spec.id === 'neutrophil_charge');
   return tile;
 }
 

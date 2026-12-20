@@ -210,6 +210,46 @@
       .wave strong { display: none; }
       .hud, .actions { padding-inline: 8px; }
     }
+    #journal { grid-area: journal; align-self: center; display: none; }
+    #guidePanel { text-align: left; font-size: 14px; line-height: 1.55; }
+    .paging { display:flex; align-items:center; gap:7px; }
+    .paging button { flex:0 0 34px; height:34px; font-size:20px; border-width:2px; border-radius:11px; box-shadow:0 2px var(--ink); }
+    .paging select { flex:1; min-width:0; width:100%; padding:7px; border:2px solid #abd4c9; color:var(--ink); background:#edfbf3; border-radius:10px; font:inherit; }
+    #profile { text-align:center; }
+    #profile canvas { display:block; margin:10px auto 2px; width:100px; height:auto; }
+    #profile h2 { font-size:21px; line-height:1.2; }
+    #profile small { color:#526478; font-size:12px; }
+    #profile .lineage { color:var(--sea); font-size:13px; }
+    #profile .metrics { display:flex; align-items:center; justify-content:space-around; margin:12px 0; background:#ffedbd; border-radius:13px; padding:6px; }
+    #profile .metrics b { display:block; font-size:18px; }
+    #profile .metrics span { font-size:12px; }
+    #profile section { text-align:left; margin-top:10px; }
+    #profile h3 { color:var(--sea); font-size:14px; margin:0; }
+    #profile p { font-size:14px; margin:0; }
+    #profile .path { border-top:2px dashed #b4d9d1; padding-top:9px; }
+    #profile .path button { border:0; padding:4px 5px; box-shadow:none; background:#dbf4ed; margin:3px 2px; border-radius:7px; color:#106559; font-size:13px; }
+    .foe { border:0; background:none; box-shadow:none; padding:0; }
+    .guide, #waveLabel { white-space:nowrap; }
+    .wave:has(.foe:nth-child(3)) #waveLabel { display:none; }
+    #foes:has(.foe:nth-child(4)) { gap:3px; justify-content:space-between; }
+    #foes:has(.foe:nth-child(4)) canvas { width:clamp(20px,2.4vw,30px); }
+    @media (max-width:1080px) { #foes:has(.foe:nth-child(4)) .foe { font-size:12px; } }
+    @media (min-width:1080px) {
+      .game { width:min(100%,1190px); grid-template-columns:minmax(256px,1fr) var(--board) minmax(322px,1.15fr);
+        grid-template-areas:'journal map title' 'journal map hud' 'journal map actions' 'journal map start'; column-gap:clamp(16px,2vw,30px); }
+      #journal { display:block; height:clamp(530px,calc(100svh - 60px),650px); overflow-y:auto; padding:17px; border:var(--edge); border-radius:24px; background:var(--paper); box-shadow:0 5px var(--ink),0 11px #1d4d6224; }
+      #journal>h2 { font-size:19px; margin-bottom:12px; }
+      #journal>h2 svg { color:var(--sea); }
+      #journal #profile { min-height:455px; }
+      .game { align-content:center; }
+    }
+    @media (min-width:1080px) and (max-width:1150px) {
+      .hud,.actions { padding-inline:12px; }
+      .wave,#foes { gap:4px; }
+      .foe canvas {width:29px;}
+      h1 { font-size:42px; }
+    }
+    @media (max-width:760px) { .price {font-size:12px;} .second .price svg {display:none;} }
   </style>
 </head>
 <body>
@@ -230,6 +270,17 @@
     <canvas class="germ a" data-art="infected"></canvas><canvas class="germ b" data-art="bacteria"></canvas>
   </div>
   <main class="game">
+    <aside id="journal" aria-label="戰場圖鑑">
+      <h2><svg><use href="#book"/></svg> 戰場圖鑑</h2>
+      <div id="guidePanel">
+        <div class="paging">
+          <button id="prev" aria-label="上一個角色">‹</button>
+          <select id="browse" aria-label="選擇細胞或敵人"></select>
+          <button id="next" aria-label="下一個角色">›</button>
+        </div>
+        <div id="profile" aria-live="polite"></div>
+      </div>
+    </aside>
     <header class="title">
       <h1>免疫<span>塔防</span></h1>
       <button class="icon" id="helpBtn" aria-label="玩法說明" title="玩法說明"><svg><use href="#help"/></svg></button>
@@ -254,11 +305,11 @@
     <section class="actions" aria-label="細胞操作">
       <div class="caption"><h2 id="selection">召喚細胞</h2><button id="recycle" hidden>回收</button></div>
       <div class="cards">
-        <button class="summon" id="basic">
+        <button class="summon" id="basic" title="每次增加 5 ATP，最高 60 ATP">
           <em>Lv.1</em><canvas data-art="myeloid"></canvas><strong>前驅細胞</strong>
           <span class="price"><svg><use href="#bolt"/></svg><span id="basicCost"></span></span>
         </button>
-        <button class="summon second" id="advanced">
+        <button class="summon second" id="advanced" title="第 3 波起可召喚，每次固定 60 ATP">
           <em>Lv.2</em><canvas data-art="t_cell"></canvas><strong>二級細胞</strong>
           <span class="price"><svg><use id="tierIcon" href="#lock"/></svg><span id="tierCost"></span></span>
         </button>

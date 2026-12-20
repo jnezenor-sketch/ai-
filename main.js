@@ -19,6 +19,7 @@ function gameStart() {
     speed: RULES.SPEEDS[0], hint: '', hintLeft: 0, elapsed: 0,
     cursor: null, drag: null, resultShown: false
   });
+  _inspect('myeloid');
   ui.waveSeen = 0;
   ui.last = null;
   ui.debt = 0;
@@ -261,6 +262,7 @@ function _chooseMerge(a, b) {
     const result = unitMerge(a, b);
     game.choice = null;
     game.selected = null;
+    if (result) _inspect(result.typeId);
     if (result) _hint('合成成功！獲得 ' + UNIT_TYPES[result.typeId].name + '。');
   };
   if (spec.level === 1 || spec.evolvesTo.length === 1) {
@@ -404,7 +406,9 @@ function _waveInfo() {
   _el('foes').replaceChildren();
   for (const [id, count] of Object.entries(counts)) {
     const enemy = ENEMY_TYPES[id];
-    const label = document.createElement('span');
+    const label = document.createElement('button');
+    label.onclick = () => _guide(id);
+    label.setAttribute('aria-label', '查看' + enemy.name + '的剋制方式');
     label.className = 'foe';
     label.title = enemy.name;
     label.append(_picture(enemy), '×' + count);
@@ -412,7 +416,7 @@ function _waveInfo() {
   }
   const locked = game.wave < RULES.LV2_UNLOCK_WAVE;
   _el('tierIcon').setAttribute('href', locked ? '#lock' : '#bolt');
-  _text('tierCost', locked ? '第 ' + RULES.LV2_UNLOCK_WAVE + ' 波解鎖' : unitSummonCost(2) + ' ATP');
+  _text('tierCost', locked ? '第 ' + RULES.LV2_UNLOCK_WAVE + ' 波解鎖' : '固定 ' + unitSummonCost(2) + ' ATP');
 }
 
 function _hud() {
@@ -420,6 +424,9 @@ function _hud() {
   const playing = game.state === 'playing';
   const disabled = _ended() || game.paused || !!game.pending;
   const selected = game.selected;
+  const active = selected || game.pending;
+  if (active && ui.lastUnit !== active) _inspect(active.typeId);
+  ui.lastUnit = active;
   _text('wave', game.wave);
   _text('health', game.health);
   _text('maxHealth', '/ ' + RULES.START_HEALTH);
@@ -462,6 +469,7 @@ function _hud() {
 function _open(title) {
   game.drag = null;
   _text('modalTitle', title);
+  if (ui.content.contains(ui.panel)) _el('journal').append(ui.panel);
   ui.content.replaceChildren();
   ui.modal.showModal();
   ui.modal.scrollTop = 0;
@@ -486,20 +494,82 @@ function _entry(spec, choose = false) {
   return row;
 }
 
-function _guide() {
-  _open('細胞與病原體圖鑑');
-  for (const level of [1, 2, 3]) {
-    const section = document.createElement('h3');
-    section.textContent = 'Lv.' + level + ['',' 前驅細胞',' 分化細胞',' 進階細胞'][level];
-    ui.content.append(section);
-    for (const spec of Object.values(UNIT_TYPES)) {
-      if (spec.level === level) _entry(spec);
+// 戰場和手機彈窗共用同一份圖鑑，查資料時不會改變選取的細胞。
+function _inspect(id) {
+  const spec = UNIT_TYPES[id] || ENEMY_TYPES[id];
+  const [english, group, bio, tactic, trait] = FIELD_NOTES[id];
+  ui.browse.value = id;
+  ui.focusId = id;
+  const cell = !!spec.level;
+  const line = spec.line === 'myeloid' ? '骨髓系' : '淋巴系';
+  const category = cell ? 'Lv.' + spec.level + ' · ' + line + ' · ' + group : group;
+  const metrics = cell ? [['攻擊', spec.atk], ['攻速／秒', spec.atkSpeed], ['射程／格', spec.range]]
+    : [['基礎血量', spec.hp], ['格／秒', spec.speed], ['獎勵 ATP', spec.reward]];
+  let effect = trait || spec.effect;
+  if (spec.level === 1) effect = '一級隨機召喚。兩隻相同的前驅細胞可合成二級細胞。';
+  if (id === 'regulatory_t') effect = '一般攻擊。這版沒有過度發炎扣血機制。';
+  const profile = _el('profile');
+  profile.innerHTML = `
+    <h2>${spec.name}</h2><small lang="en">${english}</small>
+    <div class="lineage">${category}</div>
+    <div class="metrics">${metrics.map(([key, value]) => '<span>' + key + '<b>' + value + '</b></span>').join('')}</div>
+    <section><h3>${cell ? '遊戲能力' : '出場特性'}</h3><p>${effect}</p></section>
+    <section><h3>生物小知識</h3><p>${bio}</p></section>
+    <section><h3>${cell ? '對戰技巧' : '剋制方式'}</h3><p>${tactic}</p></section>`;
+  profile.prepend(_picture(spec));
+  const links = document.createElement('section');
+  links.className = 'path';
+  links.innerHTML = '<h3>' + (cell ? '遊戲分化路線' : '推薦細胞') + '</h3>';
+  const link = key => {
+    const btn = document.createElement('button');
+    btn.textContent = UNIT_TYPES[key].name;
+    btn.onclick = () => _inspect(key);
+    links.append(btn);
+  };
+  if (cell) {
+    let parent = spec;
+    const ancestors = [];
+    while (parent.level > 1) {
+      parent = Object.values(UNIT_TYPES).find(s => s.evolvesTo.includes(parent.id));
+      ancestors.unshift(parent.id);
     }
+    for (const key of ancestors) {
+      link(key);
+      links.append(' → ');
+    }
+    links.append(spec.name);
+    if (spec.evolvesTo.length) {
+      links.append(' → ');
+      spec.evolvesTo.forEach(link);
+    }
+  } else {
+    const counters = { bacteria: ['neutrophil', 'neutrophil_net'], infected: ['cytotoxic_t', 'nk', 'activated_nk'],
+      parasite: ['eosinophil', 'eosinophil_granule'], boss: ['macrophage_m1', 'neutrophil_net'] };
+    counters[id].forEach(link);
   }
-  const section = document.createElement('h3');
-  section.textContent = '病原體';
-  ui.content.append(section);
-  for (const enemy of Object.values(ENEMY_TYPES)) _entry(enemy);
+  profile.append(links);
+}
+
+function _setupJournal() {
+  ui.browse = _el('browse');
+  ui.panel = _el('guidePanel');
+  const names = Object.keys(FIELD_NOTES);
+  for (const key of names) {
+    const s = UNIT_TYPES[key] || ENEMY_TYPES[key];
+    ui.browse.add(new Option((s.level ? 'Lv.' + s.level : '敵方') + ' ' + s.name, key));
+  }
+  ui.browse.onchange = () => _inspect(ui.browse.value);
+  _el('prev').onclick = () => _inspect(names[(ui.browse.selectedIndex + names.length - 1) % names.length]);
+  _el('next').onclick = () => _inspect(names[(ui.browse.selectedIndex + 1) % names.length]);
+  _inspect('myeloid');
+}
+
+function _guide(id) {
+  if (typeof id === 'string') _inspect(id);
+  else if (game.selected || game.pending) _inspect((game.selected || game.pending).typeId);
+  _open('戰場圖鑑');
+  ui.content.append(ui.panel);
+  ui.modal.scrollTop = 0;
 }
 
 function _result() {
@@ -531,7 +601,12 @@ function _initUI() {
   ui.ctx = ui.field.getContext('2d');
   ui.ctx.scale(2, 2);
   ui.modal = _el('modal');
-  ui.modal.onclose = () => { ui.dirty = true; ui.last = null; };
+  ui.modal.onclose = () => {
+    if (!ui.modal.open) _el('journal').append(ui.panel);
+    ui.dirty = true;
+    ui.last = null;
+  };
+  _setupJournal();
   ui.content = _el('content');
   _el('close').onclick = () => ui.modal.close();
   _el('guide').onclick = _guide;
@@ -544,14 +619,15 @@ function _initUI() {
     _open('怎麼守住心臟？');
     ui.content.innerHTML = `
       <h3>先召喚，再放置</h3>
-      <p>用 ATP 隨機召喚細胞，點選血管旁的加號放置。第一波前可以先放幾隻。按開始後，細胞會自動攻擊射程內走最前面的敵人。</p>
+      <p>用 ATP 隨機召喚細胞，點選血管旁的加號放置。一級每次漲 5 ATP，上限 60。二級第 3 波解鎖，每次固定 60 ATP。點敵人圖示可看剋制方式。按開始後，細胞會自動攻擊射程內走最前面的敵人。</p>
       <h3>移動與合成</h3>
       <p>點一下細胞看射程，再點空格移動，或點同種同級的細胞合成。也能直接拖曳。一級隨機分化，二級可選擇進階方向，三級是最高級。</p>
       <h3>因應不同敵人</h3>
       <p>擊倒敵人能取得 ATP。毒殺 T 和 NK 擅長對付病毒感染細胞，嗜酸性球擅長對付寄生蟲。Boss 倒下會分裂，記得在後段也留防線。</p>
       <p>病原體到達心臟會扣健康值，守完所有波次就能獲勝。點倍速按鈕可切換速度。</p>
       <h3>遊戲化簡化聲明</h3>
-      <p>合成代表分化與活化，真實免疫細胞不會兩個合成一個。抗體減速用來表現標記與中和。M1、M2 是連續光譜的簡化，多數樹突細胞有自己的前驅細胞，遊戲也省略了 T 細胞在胸腺成熟的過程。</p>`;
+      <p>合成代表分化與活化，真實免疫細胞不會兩個合成一個。抗體減速用來表現標記與中和。M1、M2 是連續光譜的簡化，多數樹突細胞有自己的前驅細胞，遊戲也省略了 T 細胞在胸腺成熟的過程。</p>
+      <p>延伸閱讀　<a href="https://www.ncbi.nlm.nih.gov/books/NBK10757/" target="_blank" rel="noopener">Immunobiology</a>、<a href="https://www.immunology.org/public-information/bitesized-immunology/cells/neutrophils" target="_blank" rel="noopener">英國免疫學會</a></p>`;
   };
   for (const icon of document.querySelectorAll('[data-art]')) {
     const id = icon.dataset.art;

@@ -664,6 +664,7 @@ function _initUI() {
       <h3>因應不同敵人</h3>
       <p>擊倒敵人能取得 ATP。毒殺 T 和 NK 擅長對付病毒感染細胞，嗜酸性球擅長對付寄生蟲。Boss 倒下會分裂，記得在後段也留防線。</p>
       <p>病原體到達心臟會扣健康值，守完所有波次就能獲勝。點倍速按鈕可切換速度。</p>
+      <p>病原體經過時會攻擊旁邊 1 格內的細胞，細胞血量歸零就會消失；巨噬 M2 能幫周圍細胞回血。打贏第 10 波後可以挑戰無盡模式。</p>
       <h3>遊戲化簡化聲明</h3>
       <p>合成代表分化與活化，真實免疫細胞不會兩個合成一個。抗體減速用來表現標記與中和。M1、M2 是連續光譜的簡化，多數樹突細胞有自己的前驅細胞，遊戲也省略了 T 細胞在胸腺成熟的過程。</p>
       <p>延伸閱讀　<a href="https://www.ncbi.nlm.nih.gov/books/NBK10757/" target="_blank" rel="noopener">Immunobiology</a>、<a href="https://www.immunology.org/public-information/bitesized-immunology/cells/neutrophils" target="_blank" rel="noopener">英國免疫學會</a></p>`;

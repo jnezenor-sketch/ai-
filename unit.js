@@ -21,10 +21,20 @@ function _differentiate(line) {
 }
 
 function _newCell(typeId) {
+  const maxHp = RULES.UNIT_HP[UNIT_TYPES[typeId].level]; // 細胞血量依等級
   return {
     uid: gameNewId(), typeId, row: null, col: null, cooldown: 0,
-    age: 0, pulse: 0, previous: new Map()
+    age: 0, pulse: 0, previous: new Map(), hp: maxHp, maxHp
   };
+}
+
+// 做什麼：細胞被病原體攻擊，血量歸零就移除。
+// 參數：unit 為細胞，amount 為傷害。
+// 回傳：無。
+function unitTakeDamage(unit, amount) {
+  unit.hp = Math.max(0, unit.hp - amount);
+  unit.hurt = RULES.SHOT_DURATION;
+  if (unit.hp <= 0) gameRemoveUnit(unit);
 }
 
 // 做什麼：付費召喚，保留一隻待放置細胞，避免重複扣款。
@@ -165,9 +175,16 @@ function unitUpdate(dt) {
     unit.age += dt;
     unit.pulse = Math.max(0, unit.pulse - dt);
     if (unit.rootLeft > 0) unit.rootLeft = Math.max(0, unit.rootLeft - dt); // 吐網冷卻
+    if (unit.hurt > 0) unit.hurt = Math.max(0, unit.hurt - dt);
     if (spec.healEvery && unit.age >= spec.healEvery) {
       unit.age -= spec.healEvery;
       gameHeal(spec.healAmount);
+      // 巨噬 M2 順便幫周圍細胞回血（周圍 8 格）
+      for (const other of game.units) {
+        if (Math.abs(other.row - unit.row) <= spec.cellHealRange && Math.abs(other.col - unit.col) <= spec.cellHealRange) {
+          other.hp = Math.min(other.maxHp, other.hp + spec.cellHeal);
+        }
+      }
     }
     if (spec.lifetime && unit.age >= spec.lifetime) gameRemoveUnit(unit);
   }
@@ -185,5 +202,13 @@ function unitDraw(ctx) {
     }
     mapSprite(ctx, spec, x, y - 4, TILE * (0.68 + unit.pulse * 0.36));
     mapBadge(ctx, x, y + 22, spec.label + ' ' + '★'.repeat(spec.level));
+    // 受過傷才顯示血條
+    if (unit.hp < unit.maxHp) {
+      const w = TILE * 0.6, top = y - TILE / 2 + 2;
+      ctx.fillStyle = '#273755';
+      ctx.fillRect(x - w / 2, top, w, 6);
+      ctx.fillStyle = unit.hurt > 0 ? '#ff5a5a' : '#ffb347';
+      ctx.fillRect(x - w / 2 + 1, top + 1, (w - 2) * unit.hp / unit.maxHp, 4);
+    }
   }
 }

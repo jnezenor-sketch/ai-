@@ -16,7 +16,7 @@ function enemySpawn(typeId) {
   if (game.wave > WAVES.length) maxHp *= RULES.ENDLESS_HP_RATE ** (game.wave - WAVES.length);
   const enemy = {
     uid: gameNewId(), typeId, maxHp, hp: maxHp, pathIndex: 0, progress: 0,
-    alive: true, root: 0, rootImmune: 0, mark: 0, slow: 0, flash: 0
+    alive: true, root: 0, rootImmune: 0, attackLeft: RULES.ENEMY_ATTACK_INTERVAL, mark: 0, slow: 0, flash: 0
   };
   gameAddEnemy(enemy);
   return enemy;
@@ -79,6 +79,7 @@ function enemyUpdate(dt) {
     e.rootImmune = Math.max(0, e.rootImmune - dt);
     e.mark = Math.max(0, e.mark - dt);
     e.flash = Math.max(0, e.flash - dt);
+    _enemyAttack(e, spec, dt);
     while (e.progress >= 1 && e.pathIndex < PATH.length - 1) {
       e.progress -= 1;
       e.pathIndex++;
@@ -88,6 +89,27 @@ function enemyUpdate(dt) {
       gameLoseHealth(spec.leakDamage);
     }
   }
+}
+
+// 做什麼：病原體邊走邊攻擊 1 格內最近的細胞，不會停下來。
+// 參數：e 為病原體，spec 為種類資料，dt 為經過秒數。
+// 回傳：無。
+function _enemyAttack(e, spec, dt) {
+  e.attackLeft -= dt;
+  if (e.attackLeft > 0) return;
+  const pos = enemyPosition(e);
+  let target = null, best = Infinity;
+  for (const unit of game.units) {
+    const p = mapTileToPixel(unit.row, unit.col);
+    const d = Math.hypot(p.x - pos.x, p.y - pos.y) / TILE;
+    if (d <= RULES.ENEMY_ATTACK_RANGE && d < best) { best = d; target = unit; }
+  }
+  if (!target) {
+    e.attackLeft = 0; // 沒目標就等下一格再找
+    return;
+  }
+  unitTakeDamage(target, spec.atk);
+  e.attackLeft = RULES.ENEMY_ATTACK_INTERVAL;
 }
 
 // 做什麼：在相鄰兩格中心之間取得連續座標。

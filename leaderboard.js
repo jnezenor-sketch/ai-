@@ -3,7 +3,7 @@
 // 後端連不上時只顯示提示，不影響遊戲。
 
 // 後端網址，例如 'https://帳號.pythonanywhere.com'；留空就不顯示排行榜
-const SCORE_API = '';
+const SCORE_API = 'https://loshg.pythonanywhere.com';
 const SCORE_MODES = { normal: '一般模式', endless: '無盡模式' };
 const SCORE_TIMEOUT = 8000; // 等後端最多 8 秒
 

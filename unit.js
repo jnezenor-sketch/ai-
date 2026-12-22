@@ -32,7 +32,7 @@ function _newCell(typeId) {
 // 參數：unit 為細胞，amount 為傷害。
 // 回傳：無。
 function unitTakeDamage(unit, amount) {
-  unit.hp = Math.max(0, unit.hp - amount);
+  unit.hp = Math.max(0, unit.hp - amount * unitGuardRate(unit));
   unit.hurt = RULES.SHOT_DURATION;
   const { x, y } = mapTileToPixel(unit.row, unit.col);
   gameAddEffect('bite', x, y, { color: '#ff5a5a' });
@@ -164,6 +164,16 @@ function unitSpeedRate(unit) {
   return boosted ? 1 + UNIT_TYPES.helper_t.speedBoost : 1;
 }
 
+// 做什麼：檢查鄰近調節 T 的減傷，多隻調節 T 不疊加。
+// 參數：unit 為被攻擊的細胞。
+// 回傳：傷害倍率，1 代表沒有減傷。
+function unitGuardRate(unit) {
+  const { guardRate, guardRange } = UNIT_TYPES.regulatory_t;
+  const guarded = game.units.some(u => u.typeId === 'regulatory_t' &&
+    Math.max(Math.abs(u.row - unit.row), Math.abs(u.col - unit.col)) <= guardRange);
+  return guarded ? 1 - guardRate : 1;
+}
+
 // 做什麼：把技能交給病原體模組，記錄實際命中位置來畫攻擊。
 // 參數：unit 攻擊者，enemy 被擊中者，isCrit 是否爆擊。
 // 回傳：無。
@@ -200,10 +210,10 @@ function unitUpdate(dt) {
       }
       effectHeal(unit, spec.cellHealRange);
     }
-    if (spec.speedBoost) {
+    if (spec.speedBoost || spec.guardRate) {
       unit.auraLeft = (unit.auraLeft || 0) - dt;
       if (unit.auraLeft <= 0) {
-        effectHelper(unit);
+        effectSupport(unit, spec.guardRange || RULES.HELPER_RANGE);
         unit.auraLeft = RULES.AURA_EVERY;
       }
     }

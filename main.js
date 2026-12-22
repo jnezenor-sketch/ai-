@@ -17,7 +17,7 @@ function gameStart() {
     summonCount: 0, units: [], enemies: [], kills: 0, serial: 0, recycleLeft: 0,
     pending: null, selected: null, choice: null, paused: false,
     speed: RULES.SPEEDS[0], hint: '', hintLeft: 0, elapsed: 0,
-    cursor: null, drag: null, resultShown: false, endless: false, effects: [], scoreSent: null
+    cursor: null, drag: null, resultShown: false, endless: false, effects: [], scoreSent: null, inflame: 0
   });
   _inspect('myeloid');
   ui.waveSeen = 0;
@@ -59,6 +59,28 @@ function gameAddAtp(n) {
 function gameLoseHealth(n) {
   game.health = Math.max(0, game.health - n);
   if (!game.health) game.state = 'lose';
+}
+
+// 做什麼：促發炎細胞攻擊時累積發炎值，滿了就扣健康值。
+// 參數：n 為增加量。
+// 回傳：無。
+function gameInflame(n) {
+  game.inflame += n;
+  if (game.inflame < RULES.INFLAME_MAX) return;
+  game.inflame = RULES.INFLAME_AFTER;
+  const [row, col] = PATH[PATH.length - 1];
+  const { x, y } = mapTileToPixel(row, col);
+  gameAddEffect('inflame', x, y, { color: '#ff5a5a', text: '發炎 -' + RULES.INFLAME_DAMAGE });
+  _hint('過度發炎！健康值 -' + RULES.INFLAME_DAMAGE + '。調節 T 和巨噬 M2 可以降低發炎。');
+  gameLoseHealth(RULES.INFLAME_DAMAGE);
+}
+
+// 做什麼：發炎值隨時間消退，場上的調節 T 和巨噬 M2 讓它降更快。
+// 參數：dt 為經過秒數。
+// 回傳：無。
+function _calmDown(dt) {
+  const calm = game.units.reduce((sum, u) => sum + (UNIT_TYPES[u.typeId].calm || 0), RULES.INFLAME_DECAY);
+  game.inflame = Math.max(0, game.inflame - calm * dt);
 }
 
 // 做什麼：限制補血上限。
@@ -155,6 +177,8 @@ function _tick(dt) {
   if (game.state === 'lose') return;
   unitUpdate(dt);
   combatUpdate(dt);
+  if (game.state === 'lose') return; // 過度發炎也可能讓健康值歸零
+  _calmDown(dt);
   game.enemies = game.enemies.filter(e => e.alive);
   if (game.group < waveGroups(game.wave).length || game.enemies.length) return;
   game.selected = null;
@@ -162,6 +186,7 @@ function _tick(dt) {
     game.state = 'win';
   } else {
     game.state = 'ready';
+    game.inflame = 0;
     game.wave++;
     _hint('守住了！可以重新佈陣，再開始下一波。');
   }
@@ -422,6 +447,10 @@ function _hud() {
   _text('health', game.health);
   _text('maxHealth', '/ ' + RULES.START_HEALTH);
   _text('atp', game.atp);
+  const heat = Math.floor(game.inflame / RULES.INFLAME_MAX * 100);
+  _text('heatText', heat + '%');
+  _el('heatBar').style.width = heat + '%';
+  _el('heat').classList.toggle('hot', heat >= 70);
   _text('speed', game.speed + '×');
   _text('basicCost', unitSummonCost(1) + ' ATP');
   _el('basic').disabled = disabled || game.atp < unitSummonCost(1);
@@ -443,8 +472,7 @@ function _hud() {
     title = spec.name;
     const cost = RULES.RECYCLE_REFUND[spec.level];
     _text('recycle', game.recycleLeft > 0 ? '回收冷卻 ' + Math.ceil(game.recycleLeft) + ' 秒' : '回收 +' + cost + ' ATP');
-    const effect = spec.id === 'regulatory_t' ? '一般攻擊' : spec.effect;
-    message = spec.name + '｜' + effect + '。再點一次取消選取。';
+    message = spec.name + '｜' + spec.effect + '。再點一次取消選取。';
   }
   if (game.pending) {
     title = '選擇位置';
@@ -474,8 +502,7 @@ function _entry(spec, choose = false) {
   body.append(spec.name, info);
   if (spec.level) {
     const paths = spec.evolvesTo.map(id => UNIT_TYPES[id].name).join('、');
-    const skill = spec.id === 'regulatory_t' ? '目前使用一般攻擊，尚無過度發炎扣血規則' : spec.effect;
-    info.textContent = skill + '。攻擊 ' + spec.atk + '，攻速 ' + spec.atkSpeed +
+    info.textContent = spec.effect + '。攻擊 ' + spec.atk + '，攻速 ' + spec.atkSpeed +
       '，射程 ' + spec.range + ' 格。' + (paths ? ' 可分化為' + paths + '。' : '');
   } else {
     info.textContent = '基礎血量 ' + spec.hp + '，速度 ' + spec.speed + ' 格／秒。擊倒 +' + spec.reward + ' ATP。';
@@ -498,7 +525,6 @@ function _inspect(id) {
     : [['基礎血量', spec.hp], ['格／秒', spec.speed], ['獎勵 ATP', spec.reward]];
   let effect = trait || spec.effect;
   if (spec.level === 1) effect = '一級隨機召喚。兩隻相同的前驅細胞可合成二級細胞。';
-  if (id === 'regulatory_t') effect = '一般攻擊。這版沒有過度發炎扣血機制。';
   const profile = _el('profile');
   profile.innerHTML = `
     <h2>${spec.name}</h2><small lang="en">${english}</small>
@@ -643,9 +669,11 @@ function _initUI() {
       <h3>因應不同敵人</h3>
       <p>擊倒敵人能取得 ATP。毒殺 T 和 NK 擅長對付病毒感染細胞，嗜酸性球擅長對付寄生蟲。Boss 倒下會分裂，記得在後段也留防線。</p>
       <p>病原體到達心臟會扣健康值，守完所有波次就能獲勝。點倍速按鈕可切換速度。</p>
-      <p>病原體經過時會攻擊旁邊 1 格內的細胞，細胞血量歸零就會消失；巨噬 M2 能幫周圍細胞回血。打贏第 10 波後可以挑戰無盡模式。</p>
+      <p>病原體經過時會攻擊旁邊 1 格內的細胞，細胞血量歸零就會消失；巨噬 M2 能幫周圍細胞回血，調節 T 能讓周圍細胞少受 30% 傷害。</p>
+      <h3>別讓免疫系統打過頭</h3>
+      <p>中性球和巨噬 M1 攻擊時會累積發炎值，滿 100% 就扣 1 點健康值。調節 T 和巨噬 M2 能讓發炎消退得更快。打贏第 10 波後可以挑戰無盡模式。</p>
       <h3>遊戲化簡化聲明</h3>
-      <p>合成代表分化與活化，真實免疫細胞不會兩個合成一個。抗體減速用來表現標記與中和。M1、M2 是連續光譜的簡化，多數樹突細胞有自己的前驅細胞，遊戲也省略了 T 細胞在胸腺成熟的過程。</p>
+      <p>合成代表分化與活化，真實免疫細胞不會兩個合成一個。抗體減速用來表現標記與中和。調節 T 的減傷代表抑制過強的發炎、減少組織受傷。發炎值是把發炎反應簡化成一個數字，真實發炎由許多細胞和訊號共同調控。M1、M2 是連續光譜的簡化，多數樹突細胞有自己的前驅細胞，遊戲也省略了 T 細胞在胸腺成熟的過程。</p>
       <p>延伸閱讀　<a href="https://www.ncbi.nlm.nih.gov/books/NBK10757/" target="_blank" rel="noopener">Immunobiology</a>、<a href="https://www.immunology.org/public-information/bitesized-immunology/cells/neutrophils" target="_blank" rel="noopener">英國免疫學會</a></p>`;
   };
   for (const icon of document.querySelectorAll('[data-art]')) {

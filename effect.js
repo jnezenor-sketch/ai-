@@ -55,14 +55,14 @@ function effectAttack(unit, enemy, crit, remembered) {
   }
 }
 
-// 做什麼：輔助 T 定時放出細胞激素波紋，被加速的鄰居會發亮。
-// 參數：unit 為輔助 T。
+// 做什麼：輔助 T（加速）和調節 T（減傷）定時放出波紋，受影響的鄰居會發亮。
+// 參數：unit 為輔助型細胞，range 為影響格數。
 // 回傳：無。
-function effectHelper(unit) {
+function effectSupport(unit, range) {
   const { x, y } = mapTileToPixel(unit.row, unit.col);
-  const color = UNIT_TYPES.helper_t.color;
+  const color = UNIT_TYPES[unit.typeId].color;
   gameAddEffect('aura', x, y, { color, radius: TILE * 1.4 });
-  for (const other of _neighbors(unit, RULES.HELPER_RANGE)) _glow(other, color);
+  for (const other of _neighbors(unit, range)) _glow(other, color);
 }
 
 // 做什麼：巨噬 M2 回血時放出綠色光圈，被補血的細胞冒出加號。
@@ -323,6 +323,12 @@ const EFFECT_PAINT = {
     mapCircle(ctx, fx.x, fx.y, (12 + 26 * t) * scale, null, fx.color, 6 * (1 - t) + 1);
     _burst(ctx, fx, t, fx.big ? 14 : 7, 38 * scale, 7 * scale);
     _floatText(ctx, fx.text, fx.x, fx.y - 14 - t * 26, fx.big ? 26 : 16, '#ffe851');
+  },
+
+  // 過度發炎：心臟周圍紅色光圈，並顯示扣血
+  inflame(ctx, fx, t) {
+    mapCircle(ctx, fx.x, fx.y, TILE * (0.4 + 0.5 * t), null, fx.color, 8 * (1 - t) + 1);
+    _floatText(ctx, fx.text, fx.x - 24, fx.y + 34 + t * 16, 20, fx.color);
   },
 
   // 細胞縮小消失、碎片散開

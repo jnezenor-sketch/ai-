@@ -45,7 +45,9 @@ const RULES = {
   START_ATP: 100, SUMMON_BASE: 20, SUMMON_STEP: 5, SUMMON_MAX: 40,
   LV2_COST: 90, LV2_UNLOCK_WAVE: 3, RECYCLE_RATE: 0.3,
   RECYCLE_REFUND: [0, 6, 18, 48], RECYCLE_COOLDOWN: 30, START_HEALTH: 20,
-  MOVE_COST: 10, // 移動到空格或和別的細胞交換位置，每次花費的 ATP
+  MOVE_COST: 10,
+  // 無盡模式：打贏第 10 波後可繼續。之後每波血量 ×1.2、每 5 波一隻 Boss，每組敵人最多 40 隻
+  ENDLESS_HP_RATE: 1.2, ENDLESS_BOSS_EVERY: 5, ENDLESS_MAX_COUNT: 40, // 移動到空格或和別的細胞交換位置，每次花費的 ATP
   LATE_WAVE: 7, LATE_HP_RATE: 1.5,
   INFECTED_DMG_RATE: 0.25, BACTERIA_GROWTH: 1.2, FINAL_BOSS_RATE: 2, SPLIT_COUNT: 4,
   MERGE_ODDS: {
@@ -204,3 +206,19 @@ const WAVES = [
   [{type: 'bacteria', count: 22, interval: 0.6}, {type: 'parasite', count: 9, interval: 1.3}, {type: 'infected', count: 18, interval: 0.65}],
   [{type: 'infected', count: 14, interval: 0.65}, {type: 'parasite', count: 8, interval: 1.15}, {type: 'boss', count: 1, interval: 1}, {type: 'bacteria', count: 20, interval: 0.65}, {type: 'infected', count: 10, interval: 0.7}]
 ];
+
+// 做什麼：取得第 n 波的敵人組合；第 10 波之後（無盡模式）自動產生，數量有上限避免卡頓。
+// 參數：n 為波次。
+// 回傳：敵人組合陣列。
+function waveGroups(n) {
+  if (n <= WAVES.length) return WAVES[n - 1];
+  const extra = n - WAVES.length;
+  const cap = count => Math.min(RULES.ENDLESS_MAX_COUNT, count);
+  const groups = [
+    {type: 'bacteria', count: cap(20 + 2 * extra), interval: 0.6},
+    {type: 'infected', count: cap(14 + extra), interval: 0.65},
+    {type: 'parasite', count: cap(8 + Math.floor(extra / 2)), interval: 1.1}
+  ];
+  if (n % RULES.ENDLESS_BOSS_EVERY === 0) groups.push({type: 'boss', count: 1, interval: 1});
+  return groups;
+}

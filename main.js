@@ -17,7 +17,7 @@ function gameStart() {
     summonCount: 0, units: [], enemies: [], kills: 0, serial: 0, recycleLeft: 0,
     pending: null, selected: null, choice: null, shots: [], paused: false,
     speed: RULES.SPEEDS[0], hint: '', hintLeft: 0, elapsed: 0,
-    cursor: null, drag: null, resultShown: false
+    cursor: null, drag: null, resultShown: false, endless: false
   });
   _inspect('myeloid');
   ui.waveSeen = 0;
@@ -145,7 +145,7 @@ function gameNextWave() {
 }
 
 function _spawnWave(dt) {
-  const groups = WAVES[game.wave - 1];
+  const groups = waveGroups(game.wave);
   if (game.group >= groups.length) return;
   game.wait -= dt;
   if (game.wait > 0) return;
@@ -167,10 +167,10 @@ function _tick(dt) {
   unitUpdate(dt);
   combatUpdate(dt);
   game.enemies = game.enemies.filter(e => e.alive);
-  if (game.group < WAVES[game.wave - 1].length || game.enemies.length) return;
+  if (game.group < waveGroups(game.wave).length || game.enemies.length) return;
   game.selected = null;
   game.shots = [];
-  if (game.wave === WAVES.length) {
+  if (game.wave === WAVES.length && !game.endless) {
     game.state = 'win';
   } else {
     game.state = 'ready';
@@ -416,7 +416,7 @@ function _waveInfo() {
     _el('steps').append(mark);
   });
   const counts = {};
-  for (const { type, count } of WAVES[game.wave - 1]) counts[type] = (counts[type] || 0) + count;
+  for (const { type, count } of waveGroups(game.wave)) counts[type] = (counts[type] || 0) + count;
   _el('foes').replaceChildren();
   for (const [id, count] of Object.entries(counts)) {
     const enemy = ENEMY_TYPES[id];
@@ -589,7 +589,7 @@ function _guide(id) {
 function _result() {
   game.resultShown = true;
   const win = game.state === 'win';
-  _open(win ? '防禦成功！' : '防線失守');
+  _open(win ? '防禦成功！' : game.endless ? '無盡模式結束' : '防線失守');
   const result = document.createElement('div');
   result.className = 'result';
   result.append(_picture(win ? UNIT_TYPES.myeloid : ENEMY_TYPES.boss),
@@ -597,6 +597,31 @@ function _result() {
   const score = document.createElement('p');
   score.textContent = '剩餘健康值 ' + game.health + '，戰鬥時間 ' + Math.floor(game.elapsed) + ' 秒。';
   ui.content.append(result, score);
+  if (game.endless) {
+    // 無盡模式：記錄這台裝置的最高波次
+    let best = 0;
+    try { best = Number(localStorage.getItem('endlessBest')) || 0; } catch (e) {}
+    if (game.wave > best) {
+      best = game.wave;
+      try { localStorage.setItem('endlessBest', best); } catch (e) {}
+    }
+    const record = document.createElement('p');
+    record.textContent = '無盡模式撐到第 ' + game.wave + ' 波，最高紀錄第 ' + best + ' 波。';
+    ui.content.append(record);
+  }
+  if (win) {
+    // 打贏第 10 波後可選擇繼續無盡模式
+    const more = document.createElement('button');
+    more.className = 'primary';
+    more.textContent = '挑戰無盡模式';
+    more.onclick = () => {
+      Object.assign(game, { endless: true, state: 'ready', wave: game.wave + 1, resultShown: false });
+      ui.modal.close();
+      _hint('無盡模式開始！敵人每波變強，撐越久越好。');
+      _draw();
+    };
+    ui.content.append(more);
+  }
   _restartButton('再玩一局');
 }
 

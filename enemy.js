@@ -12,6 +12,8 @@ function enemySpawn(typeId) {
   // 後期加成只套用一次，末波頭目另計原有倍率。
   if (game.wave >= RULES.LATE_WAVE) maxHp *= RULES.LATE_HP_RATE;
   if (spec.isBoss && game.wave === WAVES.length) maxHp *= RULES.FINAL_BOSS_RATE;
+  // 無盡模式：第 10 波之後每波再乘 1.2
+  if (game.wave > WAVES.length) maxHp *= RULES.ENDLESS_HP_RATE ** (game.wave - WAVES.length);
   const enemy = {
     uid: gameNewId(), typeId, maxHp, hp: maxHp, pathIndex: 0, progress: 0,
     alive: true, root: 0, rootImmune: 0, mark: 0, slow: 0, flash: 0

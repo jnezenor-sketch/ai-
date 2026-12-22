@@ -48,7 +48,7 @@ const RULES = {
   MOVE_COST: 10,
   // 無盡模式：打贏第 10 波後可繼續。之後每波血量 ×1.2、每 5 波一隻 Boss，每組敵人最多 40 隻
   // 特效只影響畫面。EFFECT_MAX 避免後期同時太多特效讓手機變慢
-  EFFECT_MAX: 80, EFFECT_TIME: { hit: 0.25, crit: 0.5, splash: 0.35, net: 0.5, bite: 0.25, enemyDeath: 0.6, cellDeath: 0.9 },
+  EFFECT_MAX: 80, AURA_EVERY: 2, EFFECT_TIME: { crit: 0.5, glow: 0.5, aura: 0.8, plus: 0.8, splash: 0.35, net: 0.5, bite: 0.25, enemyDeath: 0.6, cellDeath: 0.9 },
   // 敵人會攻擊細胞：細胞血量（依等級）、敵人每隔幾秒打一次距離 1 格內最近的細胞
   UNIT_HP: [0, 100, 220, 450], ENEMY_ATTACK_RANGE: 1, ENEMY_ATTACK_INTERVAL: 1,
   ENDLESS_HP_RATE: 1.2, ENDLESS_BOSS_EVERY: 5, ENDLESS_MAX_COUNT: 40, // 移動到空格或和別的細胞交換位置，每次花費的 ATP

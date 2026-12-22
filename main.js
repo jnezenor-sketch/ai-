@@ -15,7 +15,7 @@ function gameStart() {
   Object.assign(game, {
     health: RULES.START_HEALTH, atp: RULES.START_ATP, wave: 1, state: 'ready',
     summonCount: 0, units: [], enemies: [], kills: 0, serial: 0, recycleLeft: 0,
-    pending: null, selected: null, choice: null, shots: [], paused: false,
+    pending: null, selected: null, choice: null, paused: false,
     speed: RULES.SPEEDS[0], hint: '', hintLeft: 0, elapsed: 0,
     cursor: null, drag: null, resultShown: false, endless: false, effects: []
   });
@@ -120,28 +120,6 @@ function gameStartRecycle() {
   game.recycleLeft = RULES.RECYCLE_COOLDOWN;
 }
 
-// 做什麼：記下命中瞬間的位置，避免目標死亡後特效斷掉。
-// 參數：unit 來源、enemy 目標、crit 是否爆擊。
-// 回傳：無。
-function gameShowShot(unit, enemy, crit) {
-  game.shots.push({
-    from: mapTileToPixel(unit.row, unit.col), to: enemyPosition(enemy),
-    color: crit ? '#ffda39' : UNIT_TYPES[unit.typeId].color,
-    remaining: RULES.SHOT_DURATION
-  });
-  const { x, y } = enemyPosition(enemy);
-  gameAddEffect(crit ? 'crit' : 'hit', x, y, { color: crit ? '#ffda39' : UNIT_TYPES[unit.typeId].color });
-}
-
-// 做什麼：登記一個畫面特效，太多時丟掉最舊的。
-// 參數：kind 為特效種類，x、y 為位置，extra 為顏色、文字等資料。
-// 回傳：無。
-function gameAddEffect(kind, x, y, extra) {
-  const total = RULES.EFFECT_TIME[kind];
-  game.effects.push({ kind, x, y, total, left: total, turn: game.effects.length * 0.7, ...extra });
-  if (game.effects.length > RULES.EFFECT_MAX) game.effects.shift();
-}
-
 // 做什麼：開始目前待命的波次，避免重複按鈕跳波。
 // 參數：無。
 // 回傳：無。
@@ -180,7 +158,6 @@ function _tick(dt) {
   game.enemies = game.enemies.filter(e => e.alive);
   if (game.group < waveGroups(game.wave).length || game.enemies.length) return;
   game.selected = null;
-  game.shots = [];
   if (game.wave === WAVES.length && !game.endless) {
     game.state = 'win';
   } else {
@@ -204,8 +181,6 @@ function _loop(now) {
         _tick(RULES.STEP);
         ui.debt -= RULES.STEP;
       }
-      for (const shot of game.shots) shot.remaining -= dt;
-      game.shots = game.shots.filter(s => s.remaining > 0);
     }
     // 特效用真實時間倒數，波次結束後也會自然播完
     for (const fx of game.effects) fx.left -= dt;
@@ -216,90 +191,15 @@ function _loop(now) {
   requestAnimationFrame(_loop);
 }
 
-// 從中心往外飛散的小圓點，t 由 0 到 1。
-function _burst(ctx, fx, t, count, reach, size) {
-  for (let i = 0; i < count; i++) {
-    const angle = fx.turn + i * Math.PI * 2 / count;
-    const d = reach * (1 - (1 - t) ** 2);
-    mapCircle(ctx, fx.x + Math.cos(angle) * d, fx.y + Math.sin(angle) * d, size * (1 - t * 0.7), fx.color, MAP_INK, 1.5);
-  }
-}
-
-function _floatText(ctx, text, x, y, size, color) {
-  ctx.font = '900 ' + size + 'px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = 5;
-  ctx.strokeStyle = MAP_INK;
-  ctx.strokeText(text, x, y);
-  ctx.fillStyle = color;
-  ctx.fillText(text, x, y);
-}
-
-// 做什麼：依種類畫出攻擊與死亡特效。
-// 參數：ctx 為畫布繪圖環境，fx 為特效資料。
-// 回傳：無。
-function _drawEffect(ctx, fx) {
-  const t = 1 - fx.left / fx.total; // 播放進度 0 → 1
-  ctx.save();
-  ctx.globalAlpha = Math.min(1, (1 - t) * 1.6);
-  if (fx.kind === 'hit') {
-    _burst(ctx, fx, t, 4, 18, 4);
-  } else if (fx.kind === 'crit') {
-    _burst(ctx, fx, t, 8, 32, 6);
-    _floatText(ctx, '爆擊!', fx.x, fx.y - 26 - t * 18, 18, '#ffda39');
-  } else if (fx.kind === 'bite') {
-    _burst(ctx, fx, t, 5, 24, 5);
-  } else if (fx.kind === 'splash') {
-    mapCircle(ctx, fx.x, fx.y, fx.radius * (0.3 + 0.7 * t), null, fx.color, 6 * (1 - t) + 1);
-  } else if (fx.kind === 'net') {
-    // 向外張開的網：同心圓加放射線
-    const r = fx.radius * Math.min(1, 0.4 + t * 1.2);
-    for (const k of [0.35, 0.7, 1]) mapCircle(ctx, fx.x, fx.y, r * k, null, '#ffffff', 3);
-    ctx.beginPath();
-    for (let i = 0; i < 8; i++) {
-      ctx.moveTo(fx.x, fx.y);
-      ctx.lineTo(fx.x + Math.cos(i * Math.PI / 4) * r, fx.y + Math.sin(i * Math.PI / 4) * r);
-    }
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  } else if (fx.kind === 'enemyDeath') {
-    const scale = fx.big ? 2.2 : 1;
-    mapCircle(ctx, fx.x, fx.y, (12 + 26 * t) * scale, null, fx.color, 6 * (1 - t) + 1);
-    _burst(ctx, fx, t, fx.big ? 14 : 7, 38 * scale, 7 * scale);
-    _floatText(ctx, fx.text, fx.x, fx.y - 14 - t * 26, fx.big ? 26 : 16, '#ffe851');
-  } else if (fx.kind === 'cellDeath') {
-    // 細胞縮小消失、碎片散開
-    mapSprite(ctx, fx.spec, fx.x, fx.y, TILE * 0.68 * (1 - t));
-    _burst(ctx, fx, t, 10, 44, 8);
-  }
-  ctx.restore();
-}
-
 function _draw() {
   const ctx = ui.ctx;
+  ctx.save();
+  ctx.translate(effectShake(), 0);
   mapDraw(ctx);
   unitDraw(ctx);
   enemyDraw(ctx);
-  for (const shot of game.shots) {
-    ctx.save();
-    ctx.globalAlpha = shot.remaining / RULES.SHOT_DURATION;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(shot.from.x, shot.from.y);
-    ctx.lineTo(shot.to.x, shot.to.y);
-    ctx.strokeStyle = MAP_INK;
-    ctx.lineWidth = 5;
-    ctx.stroke();
-    ctx.strokeStyle = shot.color;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    mapCircle(ctx, shot.to.x, shot.to.y, 5, '#fffadd', MAP_INK);
-    ctx.restore();
-  }
-  for (const fx of game.effects) _drawEffect(ctx, fx);
+  effectDraw(ctx);
+  ctx.restore();
   if (game.cursor) {
     const { x, y } = mapTileToPixel(game.cursor.row, game.cursor.col);
     ctx.strokeStyle = '#176ba0';

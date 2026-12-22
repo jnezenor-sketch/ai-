@@ -142,11 +142,17 @@ function unitAttackBonus(unit, enemy) {
   if (enemy.typeId === 'parasite' && spec.parasiteRate) damage *= spec.parasiteRate;
   if (spec.memoryRate && unit.previous.has(enemy.typeId) &&
       unit.previous.get(enemy.typeId) !== enemy.uid) damage *= spec.memoryRate;
-  const isT = unit.typeId === 't_cell' || UNIT_TYPES.t_cell.evolvesTo.includes(unit.typeId);
-  if (isT && game.units.some(u => u.typeId === 'dendritic')) {
+  if (unitIsT(unit) && game.units.some(u => u.typeId === 'dendritic')) {
     damage *= 1 + UNIT_TYPES.dendritic.tBoost;
   }
   return { damage, crit: enemy.mark > 0 && spec.markCrit ? spec.markCrit : 0 };
+}
+
+// 做什麼：判斷是不是 T 細胞或由 T 細胞分化而來。
+// 參數：unit 為細胞。
+// 回傳：是否屬於 T 細胞。
+function unitIsT(unit) {
+  return unit.typeId === 't_cell' || UNIT_TYPES.t_cell.evolvesTo.includes(unit.typeId);
 }
 
 // 做什麼：檢查鄰近輔助 T 的攻速光環，同種光環不重疊。
@@ -163,12 +169,14 @@ function unitSpeedRate(unit) {
 // 回傳：無。
 function unitOnHit(unit, enemy, isCrit) {
   const spec = UNIT_TYPES[unit.typeId];
+  const remembered = Boolean(spec.memoryRate) && unit.previous.has(enemy.typeId) &&
+    unit.previous.get(enemy.typeId) !== enemy.uid;
   if (spec.memoryRate && !unit.previous.has(enemy.typeId)) {
     unit.previous.set(enemy.typeId, enemy.uid);
   }
   enemyApplyEffect(enemy, spec);
   unit.pulse = RULES.SHOT_DURATION;
-  gameShowShot(unit, enemy, isCrit);
+  effectAttack(unit, enemy, isCrit, remembered);
 }
 
 // 做什麼：只用戰鬥經過的秒數計算回復和存活期限。
@@ -190,8 +198,20 @@ function unitUpdate(dt) {
           other.hp = Math.min(other.maxHp, other.hp + spec.cellHeal);
         }
       }
+      effectHeal(unit, spec.cellHealRange);
     }
-    if (spec.lifetime && unit.age >= spec.lifetime) gameRemoveUnit(unit);
+    if (spec.speedBoost) {
+      unit.auraLeft = (unit.auraLeft || 0) - dt;
+      if (unit.auraLeft <= 0) {
+        effectHelper(unit);
+        unit.auraLeft = RULES.AURA_EVERY;
+      }
+    }
+    if (spec.lifetime && unit.age >= spec.lifetime) {
+      const { x, y } = mapTileToPixel(unit.row, unit.col);
+      gameAddEffect('cellDeath', x, y, { color: spec.color, spec });
+      gameRemoveUnit(unit);
+    }
   }
 }
 

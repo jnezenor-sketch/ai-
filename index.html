@@ -142,6 +142,18 @@
     #content canvas { width: 52px; flex: none; }
     #content small { display: block; font-size: 13px; color: #496179; }
     #content .primary { width: 100%; margin: 10px 0; }
+    .score { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 12px 0; }
+    .score input { min-width: 0; font: inherit; font-size: 16px; color: var(--ink); background: #fff; border: 2px solid var(--ink); border-radius: 12px; padding: 9px 11px; }
+    .score button, .tabs button { padding: 9px 14px; font-size: 16px; border-radius: 12px; }
+    .score p { grid-column: 1 / -1; margin: 0; }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+    .tabs [aria-pressed=true] { background: var(--gold); }
+    .ranks { margin: 0; padding: 0; list-style: none; counter-reset: rank; }
+    .ranks li { counter-increment: rank; display: flex; align-items: center; gap: 9px; padding: 8px; border-bottom: 2px dashed #b4d9d1; }
+    .ranks li::before { content: counter(rank); flex: 0 0 24px; font-weight: 900; text-align: center; }
+    .ranks b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .ranks small { flex: none; }
+    .ranks .mine { background: #fff0b8; border-radius: 10px; }
     #content .result { text-align: center; font-size: 20px; }
     #content .result canvas { display: block; width: 110px; margin: auto; }
     [hidden] { display: none !important; }
@@ -263,6 +275,7 @@
     <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2"/></symbol>
     <symbol id="help" viewBox="0 0 24 24"><path d="M7 8c0-8 13-7 10 0-1 3-5 2-5 7m0 5h.01" stroke-width="3"/></symbol>
     <symbol id="again" viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/></symbol>
+    <symbol id="trophy" viewBox="0 0 24 24"><path d="M7 5H3c0 5 2 7 5 7m9-7h4c0 5-2 7-5 7M12 15v5m-5 1h10"/><path fill="#ffda50" d="M7 3h10v6a5 5 0 0 1-10 0Z"/></symbol>
     <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 7h.01M12 11v6"/></symbol>
   </svg>
   <div class="sea" aria-hidden="true">
@@ -283,6 +296,7 @@
     </aside>
     <header class="title">
       <h1>免疫<span>塔防</span></h1>
+      <button class="icon" id="ranksBtn" aria-label="排行榜" title="排行榜" hidden><svg><use href="#trophy"/></svg></button>
       <button class="icon" id="helpBtn" aria-label="玩法說明" title="玩法說明"><svg><use href="#help"/></svg></button>
       <button class="icon" id="reset" aria-label="重新開始" title="重新開始"><svg><use href="#again"/></svg></button>
     </header>
@@ -331,6 +345,7 @@
   <script src="unit.js"></script>
   <script src="effect.js"></script>
   <script src="combat.js"></script>
+  <script src="leaderboard.js"></script>
   <script src="main.js"></script>
 </body>
 </html>

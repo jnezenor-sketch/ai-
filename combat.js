@@ -114,6 +114,8 @@ function _splashAttack(unit, unitSpec, target) {
     return;
   }
 
+  gameAddEffect('splash', center.x, center.y, { color: unitSpec.color, radius: unitSpec.splashRadius * TILE });
+
   // 先選好名單再扣血，避免目標死亡影響判定
   const victims = game.enemies.filter((enemy) => {
     if (!_isAlive(enemy)) {
@@ -133,6 +135,7 @@ function _splashAttack(unit, unitSpec, target) {
       if (_isAlive(enemy)) enemyApplyRoot(enemy, unitSpec);
     }
     unit.rootLeft = unitSpec.rootCooldown;
+    gameAddEffect('net', center.x, center.y, { color: unitSpec.color, radius: unitSpec.splashRadius * TILE });
   }
 }
 

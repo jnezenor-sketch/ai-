@@ -17,7 +17,7 @@ function gameStart() {
     summonCount: 0, units: [], enemies: [], kills: 0, serial: 0, recycleLeft: 0,
     pending: null, selected: null, choice: null, shots: [], paused: false,
     speed: RULES.SPEEDS[0], hint: '', hintLeft: 0, elapsed: 0,
-    cursor: null, drag: null, resultShown: false, endless: false
+    cursor: null, drag: null, resultShown: false, endless: false, effects: []
   });
   _inspect('myeloid');
   ui.waveSeen = 0;
@@ -129,6 +129,17 @@ function gameShowShot(unit, enemy, crit) {
     color: crit ? '#ffda39' : UNIT_TYPES[unit.typeId].color,
     remaining: RULES.SHOT_DURATION
   });
+  const { x, y } = enemyPosition(enemy);
+  gameAddEffect(crit ? 'crit' : 'hit', x, y, { color: crit ? '#ffda39' : UNIT_TYPES[unit.typeId].color });
+}
+
+// 做什麼：登記一個畫面特效，太多時丟掉最舊的。
+// 參數：kind 為特效種類，x、y 為位置，extra 為顏色、文字等資料。
+// 回傳：無。
+function gameAddEffect(kind, x, y, extra) {
+  const total = RULES.EFFECT_TIME[kind];
+  game.effects.push({ kind, x, y, total, left: total, turn: game.effects.length * 0.7, ...extra });
+  if (game.effects.length > RULES.EFFECT_MAX) game.effects.shift();
 }
 
 // 做什麼：開始目前待命的波次，避免重複按鈕跳波。
@@ -173,9 +184,11 @@ function _tick(dt) {
   if (game.wave === WAVES.length && !game.endless) {
     game.state = 'win';
   } else {
+    const bonus = RULES.WAVE_BONUS + RULES.WAVE_BONUS_STEP * game.wave;
+    gameAddAtp(bonus);
     game.state = 'ready';
     game.wave++;
-    _hint('守住了！可以重新佈陣，再開始下一波。');
+    _hint('守住了！獲得 ' + bonus + ' ATP，可以重新佈陣，再開始下一波。');
   }
 }
 
@@ -184,7 +197,7 @@ function _loop(now) {
   ui.last = now;
   if (!ui.modal.open && !game.paused) {
     // 待命且畫面沒有變化時，不必重畫整張地圖。
-    const repaint = game.state === 'playing' || game.hintLeft > 0 || game.drag?.moving || ui.dirty;
+    const repaint = game.state === 'playing' || game.effects.length > 0 || game.hintLeft > 0 || game.drag?.moving || ui.dirty;
     game.hintLeft = Math.max(0, game.hintLeft - dt);
     if (game.state === 'playing') {
       // 固定步長使切換倍速時，冷卻、漏怪和擊殺仍按相同順序計算。
@@ -196,10 +209,76 @@ function _loop(now) {
       for (const shot of game.shots) shot.remaining -= dt;
       game.shots = game.shots.filter(s => s.remaining > 0);
     }
+    // 特效用真實時間倒數，波次結束後也會自然播完
+    for (const fx of game.effects) fx.left -= dt;
+    game.effects = game.effects.filter(fx => fx.left > 0);
     if (repaint) _draw();
     ui.dirty = false;
   }
   requestAnimationFrame(_loop);
+}
+
+// 從中心往外飛散的小圓點，t 由 0 到 1。
+function _burst(ctx, fx, t, count, reach, size) {
+  for (let i = 0; i < count; i++) {
+    const angle = fx.turn + i * Math.PI * 2 / count;
+    const d = reach * (1 - (1 - t) ** 2);
+    mapCircle(ctx, fx.x + Math.cos(angle) * d, fx.y + Math.sin(angle) * d, size * (1 - t * 0.7), fx.color, MAP_INK, 1.5);
+  }
+}
+
+function _floatText(ctx, text, x, y, size, color) {
+  ctx.font = '900 ' + size + 'px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = MAP_INK;
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+
+// 做什麼：依種類畫出攻擊與死亡特效。
+// 參數：ctx 為畫布繪圖環境，fx 為特效資料。
+// 回傳：無。
+function _drawEffect(ctx, fx) {
+  const t = 1 - fx.left / fx.total; // 播放進度 0 → 1
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, (1 - t) * 1.6);
+  if (fx.kind === 'hit') {
+    _burst(ctx, fx, t, 4, 18, 4);
+  } else if (fx.kind === 'crit') {
+    _burst(ctx, fx, t, 8, 32, 6);
+    _floatText(ctx, '爆擊!', fx.x, fx.y - 26 - t * 18, 18, '#ffda39');
+  } else if (fx.kind === 'bite') {
+    _burst(ctx, fx, t, 5, 24, 5);
+  } else if (fx.kind === 'splash') {
+    mapCircle(ctx, fx.x, fx.y, fx.radius * (0.3 + 0.7 * t), null, fx.color, 6 * (1 - t) + 1);
+  } else if (fx.kind === 'net') {
+    // 向外張開的網：同心圓加放射線
+    const r = fx.radius * Math.min(1, 0.4 + t * 1.2);
+    for (const k of [0.35, 0.7, 1]) mapCircle(ctx, fx.x, fx.y, r * k, null, '#ffffff', 3);
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      ctx.moveTo(fx.x, fx.y);
+      ctx.lineTo(fx.x + Math.cos(i * Math.PI / 4) * r, fx.y + Math.sin(i * Math.PI / 4) * r);
+    }
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  } else if (fx.kind === 'enemyDeath') {
+    const scale = fx.big ? 2.2 : 1;
+    mapCircle(ctx, fx.x, fx.y, (12 + 26 * t) * scale, null, fx.color, 6 * (1 - t) + 1);
+    _burst(ctx, fx, t, fx.big ? 14 : 7, 38 * scale, 7 * scale);
+    _floatText(ctx, fx.text, fx.x, fx.y - 14 - t * 26, fx.big ? 26 : 16, '#ffe851');
+  } else if (fx.kind === 'cellDeath') {
+    // 細胞縮小消失、碎片散開，並顯示補償的 ATP
+    mapSprite(ctx, fx.spec, fx.x, fx.y, TILE * 0.68 * (1 - t));
+    _burst(ctx, fx, t, 10, 44, 8);
+    _floatText(ctx, fx.text + ' ATP', fx.x, fx.y - 18 - t * 28, 18, '#ffb347');
+  }
+  ctx.restore();
 }
 
 function _draw() {
@@ -223,6 +302,7 @@ function _draw() {
     mapCircle(ctx, shot.to.x, shot.to.y, 5, '#fffadd', MAP_INK);
     ctx.restore();
   }
+  for (const fx of game.effects) _drawEffect(ctx, fx);
   if (game.cursor) {
     const { x, y } = mapTileToPixel(game.cursor.row, game.cursor.col);
     ctx.strokeStyle = '#176ba0';
@@ -662,7 +742,7 @@ function _initUI() {
       <h3>移動與合成</h3>
       <p>點一下細胞看射程，再點空格移動（每次花 10 ATP），或點同種同級的細胞合成。也能直接拖曳；拖到不同的細胞上會交換位置，同樣花 10 ATP。一級隨機分化，二級可選擇進階方向，三級是最高級。</p>
       <h3>因應不同敵人</h3>
-      <p>擊倒敵人能取得 ATP。毒殺 T 和 NK 擅長對付病毒感染細胞，嗜酸性球擅長對付寄生蟲。Boss 倒下會分裂，記得在後段也留防線。</p>
+      <p>擊倒敵人、守住一波都能取得 ATP；細胞被打死也會補償一部分，方便重建防線。毒殺 T 和 NK 擅長對付病毒感染細胞，嗜酸性球擅長對付寄生蟲。Boss 倒下會分裂，記得在後段也留防線。</p>
       <p>病原體到達心臟會扣健康值，守完所有波次就能獲勝。點倍速按鈕可切換速度。</p>
       <p>病原體經過時會攻擊旁邊 1 格內的細胞，細胞血量歸零就會消失；巨噬 M2 能幫周圍細胞回血。打贏第 10 波後可以挑戰無盡模式。</p>
       <h3>遊戲化簡化聲明</h3>

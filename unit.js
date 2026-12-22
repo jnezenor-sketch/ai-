@@ -34,7 +34,15 @@ function _newCell(typeId) {
 function unitTakeDamage(unit, amount) {
   unit.hp = Math.max(0, unit.hp - amount);
   unit.hurt = RULES.SHOT_DURATION;
-  if (unit.hp <= 0) gameRemoveUnit(unit);
+  const { x, y } = mapTileToPixel(unit.row, unit.col);
+  gameAddEffect('bite', x, y, { color: '#ff5a5a' });
+  if (unit.hp > 0) return;
+  // 陣亡會補償部分 ATP，讓玩家有機會重建防線
+  const spec = UNIT_TYPES[unit.typeId];
+  const refund = RULES.LOSS_REFUND[spec.level];
+  gameAddEffect('cellDeath', x, y, { color: spec.color, spec, text: '+' + refund });
+  gameRemoveUnit(unit);
+  gameAddAtp(refund);
 }
 
 // 做什麼：付費召喚，保留一隻待放置細胞，避免重複扣款。

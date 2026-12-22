@@ -59,6 +59,7 @@ function gameAddAtp(n) {
 function gameLoseHealth(n) {
   game.health = Math.max(0, game.health - n);
   if (!game.health) game.state = 'lose';
+  soundPlay(game.health ? 'hurt' : 'lose');
 }
 
 // 做什麼：限制補血上限。
@@ -160,6 +161,7 @@ function _tick(dt) {
   game.selected = null;
   if (game.wave === WAVES.length && !game.endless) {
     game.state = 'win';
+    soundPlay('win');
   } else {
     game.state = 'ready';
     game.wave++;
@@ -624,6 +626,7 @@ function _initUI() {
   ui.content = _el('content');
   _el('close').onclick = () => ui.modal.close();
   leaderboardInit();
+  soundInit();
   _el('guide').onclick = _guide;
   _el('reset').onclick = () => {
     _open('重新開始？');

@@ -46,7 +46,10 @@ function effectAttack(unit, enemy, crit, remembered) {
   const { x, y } = enemyPosition(enemy);
   const style = ATTACK_FX[unit.typeId];
   gameAddEffect(style.kind, x, y, { color: spec.color, spec, from, remembered, ...style });
-  if (crit) gameAddEffect('crit', x, y, { color: '#ffda39' });
+  if (crit) {
+    gameAddEffect('crit', x, y, { color: '#ffda39' });
+    soundPlay('crit');
+  }
   // 樹突細胞呈現抗原時，場上的 T 細胞一起發亮
   if (unit.typeId === 'dendritic') {
     for (const other of game.units) {

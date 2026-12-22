@@ -65,6 +65,26 @@ function unitPlace(unit, row, col) {
   return true;
 }
 
+// 做什麼：付費把場上細胞移到空格。
+// 參數：unit 為細胞，row、col 為目的格。
+// 回傳：'ok' 成功、'atp' ATP 不夠、'invalid' 位置不能放。
+function unitMove(unit, row, col) {
+  if (!game.units.includes(unit) || !mapCanPlace(row, col)) return 'invalid';
+  if (!gameSpendAtp(RULES.MOVE_COST)) return 'atp';
+  unit.row = row;
+  unit.col = col;
+  return 'ok';
+}
+
+// 做什麼：付費交換兩個細胞的位置（不能合成時才會用到）。
+// 參數：a、b 為場上兩個細胞。
+// 回傳：是否成功。
+function unitSwap(a, b) {
+  if (!gameSpendAtp(RULES.MOVE_COST)) return false;
+  [a.row, a.col, b.row, b.col] = [b.row, b.col, a.row, a.col];
+  return true;
+}
+
 // 做什麼：依數值表的固定金額回收細胞，所有細胞共用冷卻。
 // 參數：unit 為場上的細胞。
 // 回傳：實際取回的 ATP。
@@ -144,6 +164,7 @@ function unitUpdate(dt) {
     const spec = UNIT_TYPES[unit.typeId];
     unit.age += dt;
     unit.pulse = Math.max(0, unit.pulse - dt);
+    if (unit.rootLeft > 0) unit.rootLeft = Math.max(0, unit.rootLeft - dt); // 吐網冷卻
     if (spec.healEvery && unit.age >= spec.healEvery) {
       unit.age -= spec.healEvery;
       gameHeal(spec.healAmount);

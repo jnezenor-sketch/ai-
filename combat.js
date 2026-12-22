@@ -126,6 +126,14 @@ function _splashAttack(unit, unitSpec, target) {
   for (const enemy of victims) {
     _hit(unit, enemy, unitSpec.splashRate);
   }
+
+  // 吐網是獨立技能：冷卻好了才定身，普通範圍攻擊照常進行
+  if (unitSpec.rootSeconds && !(unit.rootLeft > 0)) {
+    for (const enemy of victims) {
+      if (_isAlive(enemy)) enemyApplyRoot(enemy, unitSpec);
+    }
+    unit.rootLeft = unitSpec.rootCooldown;
+  }
 }
 
 // 依細胞的資料決定攻擊方式：範圍、多發或單體

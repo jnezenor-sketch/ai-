@@ -14,21 +14,31 @@ function enemySpawn(typeId) {
   if (spec.isBoss && game.wave === WAVES.length) maxHp *= RULES.FINAL_BOSS_RATE;
   const enemy = {
     uid: gameNewId(), typeId, maxHp, hp: maxHp, pathIndex: 0, progress: 0,
-    alive: true, root: 0, mark: 0, slow: 0, flash: 0
+    alive: true, root: 0, rootImmune: 0, mark: 0, slow: 0, flash: 0
   };
   gameAddEnemy(enemy);
   return enemy;
 }
 
-// 做什麼：更新定身和抗體標記，重複命中只刷新時間。
+// 做什麼：更新抗體標記，重複命中只刷新時間。（定身改由 enemyApplyRoot 處理）
 // 參數：enemy 為目標，spec 為攻擊者的種類資料。
 // 回傳：無。
 function enemyApplyEffect(enemy, spec) {
-  if (spec.rootSeconds) enemy.root = spec.rootSeconds;
   if (spec.markSeconds) {
     enemy.mark = spec.markSeconds;
     enemy.slow = spec.slowRate;
   }
+}
+
+// 做什麼：NET 吐網定身；免疫期間不會再被定身，避免多隻 NET 連續定住。
+// 參數：enemy 為目標，spec 為 NET 的種類資料。
+// 回傳：是否成功定身。
+function enemyApplyRoot(enemy, spec) {
+  if (enemy.root > 0 || enemy.rootImmune > 0) return false;
+  const seconds = ENEMY_TYPES[enemy.typeId].isBoss ? spec.rootSeconds * spec.bossRootRate : spec.rootSeconds;
+  enemy.root = seconds;
+  enemy.rootImmune = seconds + spec.rootImmune; // 定身結束後再免疫 3 秒
+  return true;
 }
 
 // 做什麼：只結算一次擊殺，Boss 在倒下的位置分裂。
@@ -64,6 +74,7 @@ function enemyUpdate(dt) {
     const moving = Math.max(0, dt - e.root);
     e.progress += moving * spec.speed * (e.mark > 0 ? 1 - e.slow : 1);
     e.root = Math.max(0, e.root - dt);
+    e.rootImmune = Math.max(0, e.rootImmune - dt);
     e.mark = Math.max(0, e.mark - dt);
     e.flash = Math.max(0, e.flash - dt);
     while (e.progress >= 1 && e.pathIndex < PATH.length - 1) {

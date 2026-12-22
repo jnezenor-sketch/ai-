@@ -45,6 +45,7 @@ const RULES = {
   START_ATP: 100, SUMMON_BASE: 20, SUMMON_STEP: 5, SUMMON_MAX: 40,
   LV2_COST: 90, LV2_UNLOCK_WAVE: 3, RECYCLE_RATE: 0.3,
   RECYCLE_REFUND: [0, 6, 18, 48], RECYCLE_COOLDOWN: 30, START_HEALTH: 20,
+  MOVE_COST: 10, // 移動到空格或和別的細胞交換位置，每次花費的 ATP
   LATE_WAVE: 7, LATE_HP_RATE: 1.5,
   INFECTED_DMG_RATE: 0.25, BACTERIA_GROWTH: 1.2, FINAL_BOSS_RATE: 2, SPLIT_COUNT: 4,
   MERGE_ODDS: {
@@ -120,8 +121,9 @@ const UNIT_TYPES = {
   neutrophil_net: {
     id: 'neutrophil_net', name: 'NET 型中性球', line: 'myeloid', level: 3, label: '網', color: '#66eada',
     atk: 45, atkSpeed: 0.83, range: 6, critRate: 0.25, critDmg: 1.4, hitsInfected: false,
-    evolvesTo: [], effect: '吐網：範圍內敵人定身 2 秒；範圍攻擊，命中點半徑 1 格內每隻受 55% 傷害',
-    splashRate: 0.55, rootSeconds: 2, splashRadius: 1
+    evolvesTo: [], effect: '範圍攻擊：命中點半徑 1 格內每隻受 55% 傷害；吐網技能每 5 秒一次，定身 1 秒（Boss 0.5 秒），同一隻 3 秒內不會再被定身',
+    splashRate: 0.55, splashRadius: 1,
+    rootSeconds: 1, rootCooldown: 5, rootImmune: 3, bossRootRate: 0.5
   },
   neutrophil_charge: {
     id: 'neutrophil_charge', name: '衝鋒型中性球', line: 'myeloid', level: 3, label: '衝', color: '#fda761',

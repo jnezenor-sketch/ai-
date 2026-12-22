@@ -280,7 +280,7 @@ function _chooseMerge(a, b) {
   }
 }
 
-function _activate(tile) {
+function _activate(tile, dragged = false) {
   if (!tile || game.paused || ui.modal.open || _ended()) return;
   const { row, col } = tile;
   const dest = unitAt(row, col);
@@ -291,10 +291,22 @@ function _activate(tile) {
   } else if (dest && current && dest !== current && dest.typeId === current.typeId &&
              UNIT_TYPES[current.typeId].level < 3) {
     _chooseMerge(current, dest);
+  } else if (dest && current && dest !== current && dragged) {
+    // 拖到不能合成的細胞上 = 交換位置（要花 ATP）
+    if (unitSwap(current, dest)) _hint('交換位置，花費 ' + RULES.MOVE_COST + ' ATP。');
+    else _hint('ATP 不夠，移動需要 ' + RULES.MOVE_COST + '。');
+    game.selected = null;
   } else if (dest) {
     game.selected = dest === current ? null : dest;
-  } else if (current && unitPlace(current, row, col)) {
-    game.selected = null;
+  } else if (current && mapCanPlace(row, col)) {
+    // 移到空格也要花 ATP
+    const result = unitMove(current, row, col);
+    if (result === 'ok') {
+      game.selected = null;
+      _hint('移動完成，花費 ' + RULES.MOVE_COST + ' ATP。');
+    } else {
+      _hint('ATP 不夠，移動需要 ' + RULES.MOVE_COST + '。');
+    }
   } else {
     game.selected = null;
     _hint(mapIsPath(row, col) ? '這裡是血管，請把細胞放在旁邊的空格。' : '先召喚細胞，再選擇有加號的空格。');
@@ -333,7 +345,7 @@ function _controls() {
     game.drag = null;
     const { tile } = _position(event);
     if (drag.moving) game.selected = drag.unit;
-    _activate(tile);
+    _activate(tile, drag.moving);
   };
   ui.field.onpointercancel = () => { game.drag = null; ui.dirty = true; };
   ui.field.onkeydown = event => {
@@ -448,7 +460,7 @@ function _hud() {
   _el('recycle').disabled = game.paused || game.recycleLeft > 0;
   let title = '召喚細胞';
   let message = '先召喚前驅細胞，再點血管旁的 ＋ 放置。';
-  if (game.units.length) message = '點選細胞可移動或回收，同種同級可拖曳合成。';
+  if (game.units.length) message = '點選細胞可移動（10 ATP）或回收，同種同級可拖曳合成。';
   if (selected) {
     const spec = UNIT_TYPES[selected.typeId];
     title = spec.name;
@@ -623,7 +635,7 @@ function _initUI() {
       <h3>先召喚，再放置</h3>
       <p>用 ATP 隨機召喚細胞，點選血管旁的加號放置。一級每次漲 ${RULES.SUMMON_STEP} ATP，上限 ${RULES.SUMMON_MAX}。二級第 ${RULES.LV2_UNLOCK_WAVE} 波解鎖，每次固定 ${unitSummonCost(2)} ATP。第 ${RULES.LATE_WAVE} 波起，所有敵人血量乘以 ${RULES.LATE_HP_RATE}。點敵人圖示可看剋制方式。按開始後，細胞會自動攻擊射程內走最前面的敵人。</p>
       <h3>移動與合成</h3>
-      <p>點一下細胞看射程，再點空格移動，或點同種同級的細胞合成。也能直接拖曳。一級隨機分化，二級可選擇進階方向，三級是最高級。</p>
+      <p>點一下細胞看射程，再點空格移動（每次花 10 ATP），或點同種同級的細胞合成。也能直接拖曳；拖到不同的細胞上會交換位置，同樣花 10 ATP。一級隨機分化，二級可選擇進階方向，三級是最高級。</p>
       <h3>因應不同敵人</h3>
       <p>擊倒敵人能取得 ATP。毒殺 T 和 NK 擅長對付病毒感染細胞，嗜酸性球擅長對付寄生蟲。Boss 倒下會分裂，記得在後段也留防線。</p>
       <p>病原體到達心臟會扣健康值，守完所有波次就能獲勝。點倍速按鈕可切換速度。</p>

@@ -12,23 +12,35 @@ function enemySpawn(typeId) {
   // 後期加成只套用一次，末波頭目另計原有倍率。
   if (game.wave >= RULES.LATE_WAVE) maxHp *= RULES.LATE_HP_RATE;
   if (spec.isBoss && game.wave === WAVES.length) maxHp *= RULES.FINAL_BOSS_RATE;
+  // 無盡模式：第 10 波之後每波再乘 1.2。細菌上面已經逐波成長，不重複計算
+  if (game.wave > WAVES.length && typeId !== 'bacteria') maxHp *= RULES.ENDLESS_HP_RATE ** (game.wave - WAVES.length);
   const enemy = {
     uid: gameNewId(), typeId, maxHp, hp: maxHp, pathIndex: 0, progress: 0,
-    alive: true, root: 0, mark: 0, slow: 0, flash: 0
+    alive: true, root: 0, rootImmune: 0, attackLeft: RULES.ENEMY_ATTACK_INTERVAL, mark: 0, slow: 0, flash: 0
   };
   gameAddEnemy(enemy);
   return enemy;
 }
 
-// 做什麼：更新定身和抗體標記，重複命中只刷新時間。
+// 做什麼：更新抗體標記，重複命中只刷新時間。（定身改由 enemyApplyRoot 處理）
 // 參數：enemy 為目標，spec 為攻擊者的種類資料。
 // 回傳：無。
 function enemyApplyEffect(enemy, spec) {
-  if (spec.rootSeconds) enemy.root = spec.rootSeconds;
   if (spec.markSeconds) {
     enemy.mark = spec.markSeconds;
     enemy.slow = spec.slowRate;
   }
+}
+
+// 做什麼：NET 吐網定身；免疫期間不會再被定身，避免多隻 NET 連續定住。
+// 參數：enemy 為目標，spec 為 NET 的種類資料。
+// 回傳：是否成功定身。
+function enemyApplyRoot(enemy, spec) {
+  if (enemy.root > 0 || enemy.rootImmune > 0) return false;
+  const seconds = ENEMY_TYPES[enemy.typeId].isBoss ? spec.rootSeconds * spec.bossRootRate : spec.rootSeconds;
+  enemy.root = seconds;
+  enemy.rootImmune = seconds + spec.rootImmune; // 定身結束後再免疫 3 秒
+  return true;
 }
 
 // 做什麼：只結算一次擊殺，Boss 在倒下的位置分裂。
@@ -42,6 +54,8 @@ function enemyTakeDamage(enemy, amount) {
   enemy.alive = false;
   const spec = ENEMY_TYPES[enemy.typeId];
   gameAddAtp(spec.reward);
+  const pos = enemyPosition(enemy);
+  gameAddEffect('enemyDeath', pos.x, pos.y, { color: spec.color, big: spec.isBoss, text: '+' + spec.reward });
   gameCountKill();
   if (spec.isBoss) {
     for (let i = 0; i < RULES.SPLIT_COUNT; i++) {
@@ -64,8 +78,10 @@ function enemyUpdate(dt) {
     const moving = Math.max(0, dt - e.root);
     e.progress += moving * spec.speed * (e.mark > 0 ? 1 - e.slow : 1);
     e.root = Math.max(0, e.root - dt);
+    e.rootImmune = Math.max(0, e.rootImmune - dt);
     e.mark = Math.max(0, e.mark - dt);
     e.flash = Math.max(0, e.flash - dt);
+    _enemyAttack(e, spec, dt);
     while (e.progress >= 1 && e.pathIndex < PATH.length - 1) {
       e.progress -= 1;
       e.pathIndex++;
@@ -75,6 +91,27 @@ function enemyUpdate(dt) {
       gameLoseHealth(spec.leakDamage);
     }
   }
+}
+
+// 做什麼：病原體邊走邊攻擊 1 格內最近的細胞，不會停下來。
+// 參數：e 為病原體，spec 為種類資料，dt 為經過秒數。
+// 回傳：無。
+function _enemyAttack(e, spec, dt) {
+  e.attackLeft -= dt;
+  if (e.attackLeft > 0) return;
+  const pos = enemyPosition(e);
+  let target = null, best = Infinity;
+  for (const unit of game.units) {
+    const p = mapTileToPixel(unit.row, unit.col);
+    const d = Math.hypot(p.x - pos.x, p.y - pos.y) / TILE;
+    if (d <= RULES.ENEMY_ATTACK_RANGE && d < best) { best = d; target = unit; }
+  }
+  if (!target) {
+    e.attackLeft = 0; // 沒目標就等下一格再找
+    return;
+  }
+  unitTakeDamage(target, spec.atk);
+  e.attackLeft = RULES.ENEMY_ATTACK_INTERVAL;
 }
 
 // 做什麼：在相鄰兩格中心之間取得連續座標。

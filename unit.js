@@ -21,10 +21,25 @@ function _differentiate(line) {
 }
 
 function _newCell(typeId) {
+  const maxHp = RULES.UNIT_HP[UNIT_TYPES[typeId].level]; // 細胞血量依等級
   return {
     uid: gameNewId(), typeId, row: null, col: null, cooldown: 0,
-    age: 0, pulse: 0, previous: new Map()
+    age: 0, pulse: 0, previous: new Map(), hp: maxHp, maxHp
   };
+}
+
+// 做什麼：細胞被病原體攻擊，血量歸零就移除。
+// 參數：unit 為細胞，amount 為傷害。
+// 回傳：無。
+function unitTakeDamage(unit, amount) {
+  unit.hp = Math.max(0, unit.hp - amount);
+  unit.hurt = RULES.SHOT_DURATION;
+  const { x, y } = mapTileToPixel(unit.row, unit.col);
+  gameAddEffect('bite', x, y, { color: '#ff5a5a' });
+  if (unit.hp > 0) return;
+  const spec = UNIT_TYPES[unit.typeId];
+  gameAddEffect('cellDeath', x, y, { color: spec.color, spec });
+  gameRemoveUnit(unit);
 }
 
 // 做什麼：付費召喚，保留一隻待放置細胞，避免重複扣款。
@@ -62,6 +77,26 @@ function unitPlace(unit, row, col) {
   }
   unit.row = row;
   unit.col = col;
+  return true;
+}
+
+// 做什麼：付費把場上細胞移到空格。
+// 參數：unit 為細胞，row、col 為目的格。
+// 回傳：'ok' 成功、'atp' ATP 不夠、'invalid' 位置不能放。
+function unitMove(unit, row, col) {
+  if (!game.units.includes(unit) || !mapCanPlace(row, col)) return 'invalid';
+  if (!gameSpendAtp(RULES.MOVE_COST)) return 'atp';
+  unit.row = row;
+  unit.col = col;
+  return 'ok';
+}
+
+// 做什麼：付費交換兩個細胞的位置（不能合成時才會用到）。
+// 參數：a、b 為場上兩個細胞。
+// 回傳：是否成功。
+function unitSwap(a, b) {
+  if (!gameSpendAtp(RULES.MOVE_COST)) return false;
+  [a.row, a.col, b.row, b.col] = [b.row, b.col, a.row, a.col];
   return true;
 }
 
@@ -107,11 +142,17 @@ function unitAttackBonus(unit, enemy) {
   if (enemy.typeId === 'parasite' && spec.parasiteRate) damage *= spec.parasiteRate;
   if (spec.memoryRate && unit.previous.has(enemy.typeId) &&
       unit.previous.get(enemy.typeId) !== enemy.uid) damage *= spec.memoryRate;
-  const isT = unit.typeId === 't_cell' || UNIT_TYPES.t_cell.evolvesTo.includes(unit.typeId);
-  if (isT && game.units.some(u => u.typeId === 'dendritic')) {
+  if (unitIsT(unit) && game.units.some(u => u.typeId === 'dendritic')) {
     damage *= 1 + UNIT_TYPES.dendritic.tBoost;
   }
   return { damage, crit: enemy.mark > 0 && spec.markCrit ? spec.markCrit : 0 };
+}
+
+// 做什麼：判斷是不是 T 細胞或由 T 細胞分化而來。
+// 參數：unit 為細胞。
+// 回傳：是否屬於 T 細胞。
+function unitIsT(unit) {
+  return unit.typeId === 't_cell' || UNIT_TYPES.t_cell.evolvesTo.includes(unit.typeId);
 }
 
 // 做什麼：檢查鄰近輔助 T 的攻速光環，同種光環不重疊。
@@ -128,12 +169,14 @@ function unitSpeedRate(unit) {
 // 回傳：無。
 function unitOnHit(unit, enemy, isCrit) {
   const spec = UNIT_TYPES[unit.typeId];
+  const remembered = Boolean(spec.memoryRate) && unit.previous.has(enemy.typeId) &&
+    unit.previous.get(enemy.typeId) !== enemy.uid;
   if (spec.memoryRate && !unit.previous.has(enemy.typeId)) {
     unit.previous.set(enemy.typeId, enemy.uid);
   }
   enemyApplyEffect(enemy, spec);
   unit.pulse = RULES.SHOT_DURATION;
-  gameShowShot(unit, enemy, isCrit);
+  effectAttack(unit, enemy, isCrit, remembered);
 }
 
 // 做什麼：只用戰鬥經過的秒數計算回復和存活期限。
@@ -144,11 +187,31 @@ function unitUpdate(dt) {
     const spec = UNIT_TYPES[unit.typeId];
     unit.age += dt;
     unit.pulse = Math.max(0, unit.pulse - dt);
+    if (unit.rootLeft > 0) unit.rootLeft = Math.max(0, unit.rootLeft - dt); // 吐網冷卻
+    if (unit.hurt > 0) unit.hurt = Math.max(0, unit.hurt - dt);
     if (spec.healEvery && unit.age >= spec.healEvery) {
       unit.age -= spec.healEvery;
       gameHeal(spec.healAmount);
+      // 巨噬 M2 順便幫周圍細胞回血（周圍 8 格）
+      for (const other of game.units) {
+        if (Math.abs(other.row - unit.row) <= spec.cellHealRange && Math.abs(other.col - unit.col) <= spec.cellHealRange) {
+          other.hp = Math.min(other.maxHp, other.hp + spec.cellHeal);
+        }
+      }
+      effectHeal(unit, spec.cellHealRange);
     }
-    if (spec.lifetime && unit.age >= spec.lifetime) gameRemoveUnit(unit);
+    if (spec.speedBoost) {
+      unit.auraLeft = (unit.auraLeft || 0) - dt;
+      if (unit.auraLeft <= 0) {
+        effectHelper(unit);
+        unit.auraLeft = RULES.AURA_EVERY;
+      }
+    }
+    if (spec.lifetime && unit.age >= spec.lifetime) {
+      const { x, y } = mapTileToPixel(unit.row, unit.col);
+      gameAddEffect('cellDeath', x, y, { color: spec.color, spec });
+      gameRemoveUnit(unit);
+    }
   }
 }
 
@@ -164,5 +227,13 @@ function unitDraw(ctx) {
     }
     mapSprite(ctx, spec, x, y - 4, TILE * (0.68 + unit.pulse * 0.36));
     mapBadge(ctx, x, y + 22, spec.label + ' ' + '★'.repeat(spec.level));
+    // 受過傷才顯示血條
+    if (unit.hp < unit.maxHp) {
+      const w = TILE * 0.6, top = y - TILE / 2 + 2;
+      ctx.fillStyle = '#273755';
+      ctx.fillRect(x - w / 2, top, w, 6);
+      ctx.fillStyle = unit.hurt > 0 ? '#ff5a5a' : '#ffb347';
+      ctx.fillRect(x - w / 2 + 1, top + 1, (w - 2) * unit.hp / unit.maxHp, 4);
+    }
   }
 }

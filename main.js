@@ -15,9 +15,9 @@ function gameStart() {
   Object.assign(game, {
     health: RULES.START_HEALTH, atp: RULES.START_ATP, wave: 1, state: 'ready',
     summonCount: 0, units: [], enemies: [], kills: 0, serial: 0, recycleLeft: 0,
-    pending: null, selected: null, choice: null, shots: [], paused: false,
+    pending: null, selected: null, choice: null, paused: false,
     speed: RULES.SPEEDS[0], hint: '', hintLeft: 0, elapsed: 0,
-    cursor: null, drag: null, resultShown: false
+    cursor: null, drag: null, resultShown: false, endless: false, effects: []
   });
   _inspect('myeloid');
   ui.waveSeen = 0;
@@ -120,17 +120,6 @@ function gameStartRecycle() {
   game.recycleLeft = RULES.RECYCLE_COOLDOWN;
 }
 
-// 做什麼：記下命中瞬間的位置，避免目標死亡後特效斷掉。
-// 參數：unit 來源、enemy 目標、crit 是否爆擊。
-// 回傳：無。
-function gameShowShot(unit, enemy, crit) {
-  game.shots.push({
-    from: mapTileToPixel(unit.row, unit.col), to: enemyPosition(enemy),
-    color: crit ? '#ffda39' : UNIT_TYPES[unit.typeId].color,
-    remaining: RULES.SHOT_DURATION
-  });
-}
-
 // 做什麼：開始目前待命的波次，避免重複按鈕跳波。
 // 參數：無。
 // 回傳：無。
@@ -145,7 +134,7 @@ function gameNextWave() {
 }
 
 function _spawnWave(dt) {
-  const groups = WAVES[game.wave - 1];
+  const groups = waveGroups(game.wave);
   if (game.group >= groups.length) return;
   game.wait -= dt;
   if (game.wait > 0) return;
@@ -167,10 +156,9 @@ function _tick(dt) {
   unitUpdate(dt);
   combatUpdate(dt);
   game.enemies = game.enemies.filter(e => e.alive);
-  if (game.group < WAVES[game.wave - 1].length || game.enemies.length) return;
+  if (game.group < waveGroups(game.wave).length || game.enemies.length) return;
   game.selected = null;
-  game.shots = [];
-  if (game.wave === WAVES.length) {
+  if (game.wave === WAVES.length && !game.endless) {
     game.state = 'win';
   } else {
     game.state = 'ready';
@@ -184,7 +172,7 @@ function _loop(now) {
   ui.last = now;
   if (!ui.modal.open && !game.paused) {
     // 待命且畫面沒有變化時，不必重畫整張地圖。
-    const repaint = game.state === 'playing' || game.hintLeft > 0 || game.drag?.moving || ui.dirty;
+    const repaint = game.state === 'playing' || game.effects.length > 0 || game.hintLeft > 0 || game.drag?.moving || ui.dirty;
     game.hintLeft = Math.max(0, game.hintLeft - dt);
     if (game.state === 'playing') {
       // 固定步長使切換倍速時，冷卻、漏怪和擊殺仍按相同順序計算。
@@ -193,9 +181,10 @@ function _loop(now) {
         _tick(RULES.STEP);
         ui.debt -= RULES.STEP;
       }
-      for (const shot of game.shots) shot.remaining -= dt;
-      game.shots = game.shots.filter(s => s.remaining > 0);
     }
+    // 特效用真實時間倒數，波次結束後也會自然播完
+    for (const fx of game.effects) fx.left -= dt;
+    game.effects = game.effects.filter(fx => fx.left > 0);
     if (repaint) _draw();
     ui.dirty = false;
   }
@@ -204,25 +193,13 @@ function _loop(now) {
 
 function _draw() {
   const ctx = ui.ctx;
+  ctx.save();
+  ctx.translate(effectShake(), 0);
   mapDraw(ctx);
   unitDraw(ctx);
   enemyDraw(ctx);
-  for (const shot of game.shots) {
-    ctx.save();
-    ctx.globalAlpha = shot.remaining / RULES.SHOT_DURATION;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(shot.from.x, shot.from.y);
-    ctx.lineTo(shot.to.x, shot.to.y);
-    ctx.strokeStyle = MAP_INK;
-    ctx.lineWidth = 5;
-    ctx.stroke();
-    ctx.strokeStyle = shot.color;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    mapCircle(ctx, shot.to.x, shot.to.y, 5, '#fffadd', MAP_INK);
-    ctx.restore();
-  }
+  effectDraw(ctx);
+  ctx.restore();
   if (game.cursor) {
     const { x, y } = mapTileToPixel(game.cursor.row, game.cursor.col);
     ctx.strokeStyle = '#176ba0';
@@ -280,7 +257,7 @@ function _chooseMerge(a, b) {
   }
 }
 
-function _activate(tile) {
+function _activate(tile, dragged = false) {
   if (!tile || game.paused || ui.modal.open || _ended()) return;
   const { row, col } = tile;
   const dest = unitAt(row, col);
@@ -291,10 +268,22 @@ function _activate(tile) {
   } else if (dest && current && dest !== current && dest.typeId === current.typeId &&
              UNIT_TYPES[current.typeId].level < 3) {
     _chooseMerge(current, dest);
+  } else if (dest && current && dest !== current && dragged) {
+    // 拖到不能合成的細胞上 = 交換位置（要花 ATP）
+    if (unitSwap(current, dest)) _hint('交換位置，花費 ' + RULES.MOVE_COST + ' ATP。');
+    else _hint('ATP 不夠，移動需要 ' + RULES.MOVE_COST + '。');
+    game.selected = null;
   } else if (dest) {
     game.selected = dest === current ? null : dest;
-  } else if (current && unitPlace(current, row, col)) {
-    game.selected = null;
+  } else if (current && mapCanPlace(row, col)) {
+    // 移到空格也要花 ATP
+    const result = unitMove(current, row, col);
+    if (result === 'ok') {
+      game.selected = null;
+      _hint('移動完成，花費 ' + RULES.MOVE_COST + ' ATP。');
+    } else {
+      _hint('ATP 不夠，移動需要 ' + RULES.MOVE_COST + '。');
+    }
   } else {
     game.selected = null;
     _hint(mapIsPath(row, col) ? '這裡是血管，請把細胞放在旁邊的空格。' : '先召喚細胞，再選擇有加號的空格。');
@@ -333,7 +322,7 @@ function _controls() {
     game.drag = null;
     const { tile } = _position(event);
     if (drag.moving) game.selected = drag.unit;
-    _activate(tile);
+    _activate(tile, drag.moving);
   };
   ui.field.onpointercancel = () => { game.drag = null; ui.dirty = true; };
   ui.field.onkeydown = event => {
@@ -404,7 +393,7 @@ function _waveInfo() {
     _el('steps').append(mark);
   });
   const counts = {};
-  for (const { type, count } of WAVES[game.wave - 1]) counts[type] = (counts[type] || 0) + count;
+  for (const { type, count } of waveGroups(game.wave)) counts[type] = (counts[type] || 0) + count;
   _el('foes').replaceChildren();
   for (const [id, count] of Object.entries(counts)) {
     const enemy = ENEMY_TYPES[id];
@@ -448,7 +437,7 @@ function _hud() {
   _el('recycle').disabled = game.paused || game.recycleLeft > 0;
   let title = '召喚細胞';
   let message = '先召喚前驅細胞，再點血管旁的 ＋ 放置。';
-  if (game.units.length) message = '點選細胞可移動或回收，同種同級可拖曳合成。';
+  if (game.units.length) message = '點選細胞可移動（10 ATP）或回收，同種同級可拖曳合成。';
   if (selected) {
     const spec = UNIT_TYPES[selected.typeId];
     title = spec.name;
@@ -577,7 +566,7 @@ function _guide(id) {
 function _result() {
   game.resultShown = true;
   const win = game.state === 'win';
-  _open(win ? '防禦成功！' : '防線失守');
+  _open(win ? '防禦成功！' : game.endless ? '無盡模式結束' : '防線失守');
   const result = document.createElement('div');
   result.className = 'result';
   result.append(_picture(win ? UNIT_TYPES.myeloid : ENEMY_TYPES.boss),
@@ -585,6 +574,31 @@ function _result() {
   const score = document.createElement('p');
   score.textContent = '剩餘健康值 ' + game.health + '，戰鬥時間 ' + Math.floor(game.elapsed) + ' 秒。';
   ui.content.append(result, score);
+  if (game.endless) {
+    // 無盡模式：記錄這台裝置的最高波次
+    let best = 0;
+    try { best = Number(localStorage.getItem('endlessBest')) || 0; } catch (e) {}
+    if (game.wave > best) {
+      best = game.wave;
+      try { localStorage.setItem('endlessBest', best); } catch (e) {}
+    }
+    const record = document.createElement('p');
+    record.textContent = '無盡模式撐到第 ' + game.wave + ' 波，最高紀錄第 ' + best + ' 波。';
+    ui.content.append(record);
+  }
+  if (win) {
+    // 打贏第 10 波後可選擇繼續無盡模式
+    const more = document.createElement('button');
+    more.className = 'primary';
+    more.textContent = '挑戰無盡模式';
+    more.onclick = () => {
+      Object.assign(game, { endless: true, state: 'ready', wave: game.wave + 1, resultShown: false });
+      ui.modal.close();
+      _hint('無盡模式開始！敵人每波變強，撐越久越好。');
+      _draw();
+    };
+    ui.content.append(more);
+  }
   _restartButton('再玩一局');
 }
 
@@ -623,10 +637,11 @@ function _initUI() {
       <h3>先召喚，再放置</h3>
       <p>用 ATP 隨機召喚細胞，點選血管旁的加號放置。一級每次漲 ${RULES.SUMMON_STEP} ATP，上限 ${RULES.SUMMON_MAX}。二級第 ${RULES.LV2_UNLOCK_WAVE} 波解鎖，每次固定 ${unitSummonCost(2)} ATP。第 ${RULES.LATE_WAVE} 波起，所有敵人血量乘以 ${RULES.LATE_HP_RATE}。點敵人圖示可看剋制方式。按開始後，細胞會自動攻擊射程內走最前面的敵人。</p>
       <h3>移動與合成</h3>
-      <p>點一下細胞看射程，再點空格移動，或點同種同級的細胞合成。也能直接拖曳。一級隨機分化，二級可選擇進階方向，三級是最高級。</p>
+      <p>點一下細胞看射程，再點空格移動（每次花 10 ATP），或點同種同級的細胞合成。也能直接拖曳；拖到不同的細胞上會交換位置，同樣花 10 ATP。一級隨機分化，二級可選擇進階方向，三級是最高級。</p>
       <h3>因應不同敵人</h3>
       <p>擊倒敵人能取得 ATP。毒殺 T 和 NK 擅長對付病毒感染細胞，嗜酸性球擅長對付寄生蟲。Boss 倒下會分裂，記得在後段也留防線。</p>
       <p>病原體到達心臟會扣健康值，守完所有波次就能獲勝。點倍速按鈕可切換速度。</p>
+      <p>病原體經過時會攻擊旁邊 1 格內的細胞，細胞血量歸零就會消失；巨噬 M2 能幫周圍細胞回血。打贏第 10 波後可以挑戰無盡模式。</p>
       <h3>遊戲化簡化聲明</h3>
       <p>合成代表分化與活化，真實免疫細胞不會兩個合成一個。抗體減速用來表現標記與中和。M1、M2 是連續光譜的簡化，多數樹突細胞有自己的前驅細胞，遊戲也省略了 T 細胞在胸腺成熟的過程。</p>
       <p>延伸閱讀　<a href="https://www.ncbi.nlm.nih.gov/books/NBK10757/" target="_blank" rel="noopener">Immunobiology</a>、<a href="https://www.immunology.org/public-information/bitesized-immunology/cells/neutrophils" target="_blank" rel="noopener">英國免疫學會</a></p>`;

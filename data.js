@@ -45,6 +45,13 @@ const RULES = {
   START_ATP: 100, SUMMON_BASE: 20, SUMMON_STEP: 5, SUMMON_MAX: 40,
   LV2_COST: 90, LV2_UNLOCK_WAVE: 3, RECYCLE_RATE: 0.3,
   RECYCLE_REFUND: [0, 6, 18, 48], RECYCLE_COOLDOWN: 30, START_HEALTH: 20,
+  MOVE_COST: 10,
+  // 無盡模式：打贏第 10 波後可繼續。之後每波血量 ×1.2、每 5 波一隻 Boss，每組敵人最多 40 隻
+  // 特效只影響畫面。EFFECT_MAX 避免後期同時太多特效讓手機變慢
+  EFFECT_MAX: 80, AURA_EVERY: 2, EFFECT_TIME: { crit: 0.5, glow: 0.5, aura: 0.8, plus: 0.8, splash: 0.35, net: 0.5, bite: 0.25, enemyDeath: 0.6, cellDeath: 0.9 },
+  // 敵人會攻擊細胞：細胞血量（依等級）、敵人每隔幾秒打一次距離 1 格內最近的細胞
+  UNIT_HP: [0, 100, 220, 450], ENEMY_ATTACK_RANGE: 1, ENEMY_ATTACK_INTERVAL: 1,
+  ENDLESS_HP_RATE: 1.2, ENDLESS_BOSS_EVERY: 5, ENDLESS_MAX_COUNT: 40, // 移動到空格或和別的細胞交換位置，每次花費的 ATP
   LATE_WAVE: 7, LATE_HP_RATE: 1.5,
   INFECTED_DMG_RATE: 0.25, BACTERIA_GROWTH: 1.2, FINAL_BOSS_RATE: 2, SPLIT_COUNT: 4,
   MERGE_ODDS: {
@@ -108,8 +115,8 @@ const UNIT_TYPES = {
   macrophage_m2: {
     id: 'macrophage_m2', name: '巨噬 M2', line: 'myeloid', level: 3, label: 'M2', color: '#8ce1b5',
     atk: 35, atkSpeed: 1, range: 2, critRate: 0.3, critDmg: 1.6, hitsInfected: false,
-    evolvesTo: [], effect: '每 15 秒回復 1 點健康值（不超過上限）',
-    healEvery: 15, healAmount: 1
+    evolvesTo: [], effect: '每 15 秒回復 1 點健康值，並幫周圍 1 格的細胞回 20 血',
+    healEvery: 15, healAmount: 1, cellHeal: 20, cellHealRange: 1
   },
   dendritic: {
     id: 'dendritic', name: '樹突細胞', line: 'myeloid', level: 3, label: '樹', color: '#67cddd',
@@ -120,8 +127,9 @@ const UNIT_TYPES = {
   neutrophil_net: {
     id: 'neutrophil_net', name: 'NET 型中性球', line: 'myeloid', level: 3, label: '網', color: '#66eada',
     atk: 45, atkSpeed: 0.83, range: 6, critRate: 0.25, critDmg: 1.4, hitsInfected: false,
-    evolvesTo: [], effect: '吐網：範圍內敵人定身 2 秒；範圍攻擊，命中點半徑 1 格內每隻受 55% 傷害',
-    splashRate: 0.55, rootSeconds: 2, splashRadius: 1
+    evolvesTo: [], effect: '範圍攻擊：命中點半徑 1 格內每隻受 55% 傷害；吐網技能每 5 秒一次，定身 1 秒（Boss 0.5 秒），同一隻 3 秒內不會再被定身',
+    splashRate: 0.55, splashRadius: 1,
+    rootSeconds: 1, rootCooldown: 5, rootImmune: 3, bossRootRate: 0.5
   },
   neutrophil_charge: {
     id: 'neutrophil_charge', name: '衝鋒型中性球', line: 'myeloid', level: 3, label: '衝', color: '#fda761',
@@ -172,19 +180,19 @@ const UNIT_TYPES = {
 
 const ENEMY_TYPES = {
   bacteria: {
-    id: 'bacteria', name: '細菌', hp: 60, speed: 1, reward: 6, leakDamage: 1,
+    id: 'bacteria', name: '細菌', hp: 60, speed: 1, reward: 10, leakDamage: 1, atk: 2,
     isBoss: false, isInfected: false, color: '#9ede76'
   },
   infected: {
-    id: 'infected', name: '病毒感染細胞', hp: 100, speed: 0.8, reward: 9, leakDamage: 1,
+    id: 'infected', name: '病毒感染細胞', hp: 100, speed: 0.8, reward: 15, leakDamage: 1, atk: 3,
     isBoss: false, isInfected: true, color: '#bd95f9'
   },
   parasite: {
-    id: 'parasite', name: '寄生蟲', hp: 600, speed: 0.4, reward: 18, leakDamage: 1,
+    id: 'parasite', name: '寄生蟲', hp: 600, speed: 0.4, reward: 30, leakDamage: 1, atk: 5,
     isBoss: false, isInfected: false, color: '#ffbe64'
   },
   boss: {
-    id: 'boss', name: '抗藥性細菌（Boss）', hp: 5000, speed: 0.3, reward: 60, leakDamage: 5,
+    id: 'boss', name: '抗藥性細菌（Boss）', hp: 5000, speed: 0.3, reward: 100, leakDamage: 5, atk: 12,
     isBoss: true, isInfected: false, color: '#ef6879'
   },
 };
@@ -202,3 +210,19 @@ const WAVES = [
   [{type: 'bacteria', count: 22, interval: 0.6}, {type: 'parasite', count: 9, interval: 1.3}, {type: 'infected', count: 18, interval: 0.65}],
   [{type: 'infected', count: 14, interval: 0.65}, {type: 'parasite', count: 8, interval: 1.15}, {type: 'boss', count: 1, interval: 1}, {type: 'bacteria', count: 20, interval: 0.65}, {type: 'infected', count: 10, interval: 0.7}]
 ];
+
+// 做什麼：取得第 n 波的敵人組合；第 10 波之後（無盡模式）自動產生，數量有上限避免卡頓。
+// 參數：n 為波次。
+// 回傳：敵人組合陣列。
+function waveGroups(n) {
+  if (n <= WAVES.length) return WAVES[n - 1];
+  const extra = n - WAVES.length;
+  const cap = count => Math.min(RULES.ENDLESS_MAX_COUNT, count);
+  const groups = [
+    {type: 'bacteria', count: cap(20 + 2 * extra), interval: 0.6},
+    {type: 'infected', count: cap(14 + extra), interval: 0.65},
+    {type: 'parasite', count: cap(8 + Math.floor(extra / 2)), interval: 1.1}
+  ];
+  if (n % RULES.ENDLESS_BOSS_EVERY === 0) groups.push({type: 'boss', count: 1, interval: 1});
+  return groups;
+}

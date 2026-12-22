@@ -114,6 +114,8 @@ function _splashAttack(unit, unitSpec, target) {
     return;
   }
 
+  gameAddEffect('splash', center.x, center.y, { color: unitSpec.color, radius: unitSpec.splashRadius * TILE });
+
   // 先選好名單再扣血，避免目標死亡影響判定
   const victims = game.enemies.filter((enemy) => {
     if (!_isAlive(enemy)) {
@@ -125,6 +127,15 @@ function _splashAttack(unit, unitSpec, target) {
 
   for (const enemy of victims) {
     _hit(unit, enemy, unitSpec.splashRate);
+  }
+
+  // 吐網是獨立技能：冷卻好了才定身，普通範圍攻擊照常進行
+  if (unitSpec.rootSeconds && !(unit.rootLeft > 0)) {
+    for (const enemy of victims) {
+      if (_isAlive(enemy)) enemyApplyRoot(enemy, unitSpec);
+    }
+    unit.rootLeft = unitSpec.rootCooldown;
+    gameAddEffect('net', center.x, center.y, { color: unitSpec.color, radius: unitSpec.splashRadius * TILE });
   }
 }
 

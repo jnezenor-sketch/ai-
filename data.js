@@ -47,8 +47,6 @@ const RULES = {
   RECYCLE_REFUND: [0, 6, 18, 48], RECYCLE_COOLDOWN: 30, START_HEALTH: 20,
   MOVE_COST: 10,
   // 無盡模式：打贏第 10 波後可繼續。之後每波血量 ×1.2、每 5 波一隻 Boss，每組敵人最多 40 隻
-  // 重建防線用的 ATP：細胞被打死時依等級補償；守住一波得到 基本 + 波次 × 加成
-  LOSS_REFUND: [0, 15, 40, 100], WAVE_BONUS: 20, WAVE_BONUS_STEP: 5,
   // 特效只影響畫面。EFFECT_MAX 避免後期同時太多特效讓手機變慢
   EFFECT_MAX: 80, EFFECT_TIME: { hit: 0.25, crit: 0.5, splash: 0.35, net: 0.5, bite: 0.25, enemyDeath: 0.6, cellDeath: 0.9 },
   // 敵人會攻擊細胞：細胞血量（依等級）、敵人每隔幾秒打一次距離 1 格內最近的細胞
@@ -182,19 +180,19 @@ const UNIT_TYPES = {
 
 const ENEMY_TYPES = {
   bacteria: {
-    id: 'bacteria', name: '細菌', hp: 60, speed: 1, reward: 6, leakDamage: 1, atk: 2,
+    id: 'bacteria', name: '細菌', hp: 60, speed: 1, reward: 10, leakDamage: 1, atk: 2,
     isBoss: false, isInfected: false, color: '#9ede76'
   },
   infected: {
-    id: 'infected', name: '病毒感染細胞', hp: 100, speed: 0.8, reward: 9, leakDamage: 1, atk: 3,
+    id: 'infected', name: '病毒感染細胞', hp: 100, speed: 0.8, reward: 15, leakDamage: 1, atk: 3,
     isBoss: false, isInfected: true, color: '#bd95f9'
   },
   parasite: {
-    id: 'parasite', name: '寄生蟲', hp: 600, speed: 0.4, reward: 18, leakDamage: 1, atk: 5,
+    id: 'parasite', name: '寄生蟲', hp: 600, speed: 0.4, reward: 30, leakDamage: 1, atk: 5,
     isBoss: false, isInfected: false, color: '#ffbe64'
   },
   boss: {
-    id: 'boss', name: '抗藥性細菌（Boss）', hp: 5000, speed: 0.3, reward: 60, leakDamage: 5, atk: 12,
+    id: 'boss', name: '抗藥性細菌（Boss）', hp: 5000, speed: 0.3, reward: 100, leakDamage: 5, atk: 12,
     isBoss: true, isInfected: false, color: '#ef6879'
   },
 };

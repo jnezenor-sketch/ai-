@@ -184,11 +184,9 @@ function _tick(dt) {
   if (game.wave === WAVES.length && !game.endless) {
     game.state = 'win';
   } else {
-    const bonus = RULES.WAVE_BONUS + RULES.WAVE_BONUS_STEP * game.wave;
-    gameAddAtp(bonus);
     game.state = 'ready';
     game.wave++;
-    _hint('守住了！獲得 ' + bonus + ' ATP，可以重新佈陣，再開始下一波。');
+    _hint('守住了！可以重新佈陣，再開始下一波。');
   }
 }
 
@@ -273,10 +271,9 @@ function _drawEffect(ctx, fx) {
     _burst(ctx, fx, t, fx.big ? 14 : 7, 38 * scale, 7 * scale);
     _floatText(ctx, fx.text, fx.x, fx.y - 14 - t * 26, fx.big ? 26 : 16, '#ffe851');
   } else if (fx.kind === 'cellDeath') {
-    // 細胞縮小消失、碎片散開，並顯示補償的 ATP
+    // 細胞縮小消失、碎片散開
     mapSprite(ctx, fx.spec, fx.x, fx.y, TILE * 0.68 * (1 - t));
     _burst(ctx, fx, t, 10, 44, 8);
-    _floatText(ctx, fx.text + ' ATP', fx.x, fx.y - 18 - t * 28, 18, '#ffb347');
   }
   ctx.restore();
 }
@@ -742,7 +739,7 @@ function _initUI() {
       <h3>移動與合成</h3>
       <p>點一下細胞看射程，再點空格移動（每次花 10 ATP），或點同種同級的細胞合成。也能直接拖曳；拖到不同的細胞上會交換位置，同樣花 10 ATP。一級隨機分化，二級可選擇進階方向，三級是最高級。</p>
       <h3>因應不同敵人</h3>
-      <p>擊倒敵人、守住一波都能取得 ATP；細胞被打死也會補償一部分，方便重建防線。毒殺 T 和 NK 擅長對付病毒感染細胞，嗜酸性球擅長對付寄生蟲。Boss 倒下會分裂，記得在後段也留防線。</p>
+      <p>擊倒敵人能取得 ATP。毒殺 T 和 NK 擅長對付病毒感染細胞，嗜酸性球擅長對付寄生蟲。Boss 倒下會分裂，記得在後段也留防線。</p>
       <p>病原體到達心臟會扣健康值，守完所有波次就能獲勝。點倍速按鈕可切換速度。</p>
       <p>病原體經過時會攻擊旁邊 1 格內的細胞，細胞血量歸零就會消失；巨噬 M2 能幫周圍細胞回血。打贏第 10 波後可以挑戰無盡模式。</p>
       <h3>遊戲化簡化聲明</h3>

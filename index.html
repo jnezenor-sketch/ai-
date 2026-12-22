@@ -96,6 +96,12 @@
     .stat b { font-family: 'Trebuchet MS', sans-serif; font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; }
     .stat small { font-size: 14px; color: #526478; }
     #steps { display: flex; gap: 5px; margin: 14px 0 12px; }
+    #heat { display: flex; align-items: center; gap: 7px; font-size: 13px; margin-bottom: 8px; }
+    #heat span { flex: 1; height: 8px; background: #d8e2dc; border-radius: 6px; overflow: hidden; }
+    #heat i { display: block; height: 100%; background: #ffb347; }
+    #heat b { width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+    #heat.hot { color: #a8262f; }
+    #heat.hot i { background: #ff5a5a; }
     #steps i { height: 9px; background: #d8e2dc; flex: 1; border-radius: 6px; }
     #steps .past { background: #2eafa2; }
     #steps .now { background: #ff9a56; outline: 2px solid #ab5338; }
@@ -173,7 +179,7 @@
         grid-template-areas: 'title' 'hud' 'map' 'actions' 'start';
         row-gap: 10px;
       }
-      .board { width: min(100%, max(226px, calc((100svh - 345px) * .625))); padding: 5px; border-width: 3px; border-radius: 23px; justify-self: center; box-shadow: 0 3px var(--ink); }
+      .board { width: min(100%, max(226px, calc((100svh - 363px) * .625))); padding: 5px; border-width: 3px; border-radius: 23px; justify-self: center; box-shadow: 0 3px var(--ink); }
       #field { border-radius: 16px; outline-width: 2px; }
       h1 { font-size: 27px; transform: none; }
       .title { gap: 8px; }
@@ -186,6 +192,8 @@
       .wave { min-height: 25px; gap: 3px; }
       #foes { gap: 4px; }
       #steps { margin: 4px 0 2px; }
+      #heat { font-size: 12px; margin: 0; }
+      #heat span { height: 6px; }
       #steps i { height: 5px; }
       .foe canvas { width: 24px; }
       .caption h2 { font-size: 15px; }
@@ -307,6 +315,7 @@
         <div class="stat"><svg><use href="#bolt"/></svg><b id="atp"></b><small>ATP</small></div>
       </div>
       <div id="steps" aria-hidden="true"></div>
+      <div id="heat" title="過度發炎會扣健康值">發炎 <span><i id="heatBar"></i></span> <b id="heatText"></b></div>
       <div class="wave">
         <strong id="waveLabel">本波敵人</strong><div id="foes"></div>
         <button class="guide" id="guide"><svg><use href="#book"/></svg>圖鑑</button>

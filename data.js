@@ -7,12 +7,12 @@ const FIELD_NOTES = {
   myeloid: ['Myeloid progenitor', '前驅細胞', '骨髓系前驅細胞能產生多種粒細胞及單核球。', '先守細菌，遇到寄生蟲可培養嗜酸性球。'],
   lymphoid: ['Lymphoid progenitor', '前驅細胞', '淋巴系能產生 B、T 與 NK 細胞，當中 NK 屬於先天免疫。', '保留 NK 或培養毒殺 T 對付感染細胞。'],
   monocyte: ['Monocyte', '先天免疫', '在血液中巡邏，進入組織後可分化為巨噬細胞。', '對付細菌，也能分化成輸出或支援型細胞。'],
-  neutrophil: ['Neutrophil', '先天免疫', '多葉細胞核是它的特徵，常在急性發炎初期趕到現場吞噬細菌。', '適合對付連續出現的細菌。'],
+  neutrophil: ['Neutrophil', '先天免疫', '多葉細胞核是它的特徵，常在急性發炎初期趕到現場吞噬細菌。', '適合對付連續出現的細菌；攻擊會累積發炎值。'],
   eosinophil: ['Eosinophil', '先天免疫', '有雙葉核與許多顆粒，參與寄生蟲防禦及過敏反應。', '對寄生蟲造成 2.5 倍傷害。'],
   b_cell: ['B cell', '後天免疫', '以表面受體辨認抗原，活化後能產生漿細胞或記憶 B 細胞。', '射程長，放在彎道附近能涵蓋多段血管。'],
   t_cell: ['T cell', '後天免疫', '在胸腺成熟，不同亞型分別負責協調免疫或清除受感染的細胞。', '遇到感染細胞可分化為毒殺 T。'],
   nk: ['Natural killer cell', '先天免疫', '會整合細胞表面的活化與抑制訊號，清除部分異常細胞。', '對病毒感染細胞造成全額傷害。'],
-  macrophage_m1: ['M1-like macrophage', '先天免疫', '偏向促發炎與清除微生物。M1、M2 是連續狀態的簡化。', '搭配漿細胞的標記，集中處理高血量敵人。'],
+  macrophage_m1: ['M1-like macrophage', '先天免疫', '偏向促發炎與清除微生物。M1、M2 是連續狀態的簡化。', '搭配漿細胞的標記，集中處理高血量敵人；攻擊會累積較多發炎值。'],
   macrophage_m2: ['M2-like macrophage', '先天免疫', '偏向調控發炎與協助受損組織修復。', '漏怪後可逐步回血，仍需其他細胞輸出。'],
   dendritic: ['Dendritic cell', '先天免疫', '呈現抗原以啟動 T 細胞反應。只有部分樹突細胞源自單核球。', '與毒殺 T 搭配，強化對感染細胞的攻擊。'],
   neutrophil_net: ['NET-forming neutrophil', '先天免疫', '中性球可釋出由 DNA 與蛋白質構成的胞外網，捕捉微生物。', '對付密集細菌和 Boss 分裂的小兵。'],
@@ -48,7 +48,10 @@ const RULES = {
   MOVE_COST: 10,
   // 無盡模式：打贏第 10 波後可繼續。之後每波血量 ×1.2、每 5 波一隻 Boss，每組敵人最多 40 隻
   // 特效只影響畫面。EFFECT_MAX 避免後期同時太多特效讓手機變慢
-  EFFECT_MAX: 80, AURA_EVERY: 2, EFFECT_TIME: { crit: 0.5, glow: 0.5, aura: 0.8, plus: 0.8, splash: 0.35, net: 0.5, bite: 0.25, enemyDeath: 0.6, cellDeath: 0.9 },
+  EFFECT_MAX: 80, AURA_EVERY: 2, EFFECT_TIME: { crit: 0.5, glow: 0.5, aura: 0.8, plus: 0.8, splash: 0.35, net: 0.5, bite: 0.25, enemyDeath: 0.6, cellDeath: 0.9, inflame: 1 },
+  // 過度發炎：促發炎細胞每次攻擊會累積發炎值（種類資料的 inflame），滿 100 就扣健康值並降回 INFLAME_AFTER
+  // 每秒自然消退 INFLAME_DECAY，調節 T、巨噬 M2 再多降 calm；每波結束歸零
+  INFLAME_MAX: 100, INFLAME_AFTER: 50, INFLAME_DECAY: 1.5, INFLAME_DAMAGE: 1,
   // 敵人會攻擊細胞：細胞血量（依等級）、敵人每隔幾秒打一次距離 1 格內最近的細胞
   UNIT_HP: [0, 100, 220, 450], ENEMY_ATTACK_RANGE: 1, ENEMY_ATTACK_INTERVAL: 1,
   ENDLESS_HP_RATE: 1.2, ENDLESS_BOSS_EVERY: 5, ENDLESS_MAX_COUNT: 40, // 移動到空格或和別的細胞交換位置，每次花費的 ATP
@@ -81,7 +84,7 @@ const UNIT_TYPES = {
     evolvesTo: ['macrophage_m1', 'macrophage_m2', 'dendritic'], effect: '吞噬'
   },
   neutrophil: {
-    id: 'neutrophil', name: '中性球', line: 'myeloid', level: 2, label: '中', color: '#a1eed9',
+    id: 'neutrophil', name: '中性球', line: 'myeloid', level: 2, inflame: 0.3, label: '中', color: '#a1eed9',
     atk: 12, atkSpeed: 2, range: 3.5, critRate: 0.35, critDmg: 1.4, hitsInfected: false,
     evolvesTo: ['neutrophil_net', 'neutrophil_charge'], effect: '攻速快'
   },
@@ -107,7 +110,7 @@ const UNIT_TYPES = {
     evolvesTo: ['activated_nk'], effect: '可打病毒感染細胞（較弱）'
   },
   macrophage_m1: {
-    id: 'macrophage_m1', name: '巨噬 M1', line: 'myeloid', level: 3, label: 'M1', color: '#46c6a6',
+    id: 'macrophage_m1', name: '巨噬 M1', line: 'myeloid', level: 3, inflame: 3, label: 'M1', color: '#46c6a6',
     atk: 200, atkSpeed: 0.3, range: 5, critRate: 0.2, critDmg: 1.65, hitsInfected: false,
     evolvesTo: [], effect: '主力輸出；打抗體標記敵人爆擊率 +30%',
     markCrit: 0.3
@@ -115,8 +118,8 @@ const UNIT_TYPES = {
   macrophage_m2: {
     id: 'macrophage_m2', name: '巨噬 M2', line: 'myeloid', level: 3, label: 'M2', color: '#8ce1b5',
     atk: 35, atkSpeed: 1, range: 2, critRate: 0.3, critDmg: 1.6, hitsInfected: false,
-    evolvesTo: [], effect: '每 15 秒回復 1 點健康值，並幫周圍 1 格的細胞回 20 血',
-    healEvery: 15, healAmount: 1, cellHeal: 20, cellHealRange: 1
+    evolvesTo: [], effect: '每 15 秒回復 1 點健康值，並幫周圍 1 格的細胞回 20 血；讓發炎稍微消退',
+    calm: 1, healEvery: 15, healAmount: 1, cellHeal: 20, cellHealRange: 1
   },
   dendritic: {
     id: 'dendritic', name: '樹突細胞', line: 'myeloid', level: 3, label: '樹', color: '#67cddd',
@@ -125,14 +128,14 @@ const UNIT_TYPES = {
     tBoost: 0.3
   },
   neutrophil_net: {
-    id: 'neutrophil_net', name: 'NET 型中性球', line: 'myeloid', level: 3, label: '網', color: '#66eada',
+    id: 'neutrophil_net', name: 'NET 型中性球', line: 'myeloid', level: 3, inflame: 1.1, label: '網', color: '#66eada',
     atk: 45, atkSpeed: 0.83, range: 6, critRate: 0.25, critDmg: 1.4, hitsInfected: false,
     evolvesTo: [], effect: '範圍攻擊：命中點半徑 1 格內每隻受 55% 傷害；吐網技能每 5 秒一次，定身 1 秒（Boss 0.5 秒），同一隻 3 秒內不會再被定身',
     splashRate: 0.55, splashRadius: 1,
     rootSeconds: 1, rootCooldown: 5, rootImmune: 3, bossRootRate: 0.5
   },
   neutrophil_charge: {
-    id: 'neutrophil_charge', name: '衝鋒型中性球', line: 'myeloid', level: 3, label: '衝', color: '#fda761',
+    id: 'neutrophil_charge', name: '衝鋒型中性球', line: 'myeloid', level: 3, inflame: 0.3, label: '衝', color: '#fda761',
     atk: 50, atkSpeed: 5, range: 3, critRate: 0.28, critDmg: 1.5, hitsInfected: false,
     evolvesTo: [], effect: '攻速最快；存活 20 秒後消失',
     lifetime: 20
@@ -169,8 +172,8 @@ const UNIT_TYPES = {
   regulatory_t: {
     id: 'regulatory_t', name: '調節 T', line: 'lymphoid', level: 3, label: '調', color: '#a7c7ff',
     atk: 30, atkSpeed: 1.2, range: 3, critRate: 0.35, critDmg: 1.45, hitsInfected: false,
-    evolvesTo: [], effect: '周圍 1 格的細胞（含自己）受到的傷害減少 30%，不疊加',
-    guardRate: 0.3, guardRange: 1
+    evolvesTo: [], effect: '周圍 1 格的細胞（含自己）受到的傷害減少 30%，不疊加；並讓發炎消退得更快',
+    guardRate: 0.3, guardRange: 1, calm: 3
   },
   activated_nk: {
     id: 'activated_nk', name: '活化 NK', line: 'lymphoid', level: 3, label: '活', color: '#ff81ba',

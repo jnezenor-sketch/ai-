@@ -187,6 +187,7 @@ function combatUpdate(dt) {
     }
 
     _attack(unit, unitSpec, targets);
+    if (unitSpec.inflame) gameInflame(unitSpec.inflame);
 
     // 用加的，保留這一格多扣的時間，攻速才不會變慢
     unit.cooldown += 1 / (unitSpec.atkSpeed * unitSpeedRate(unit));

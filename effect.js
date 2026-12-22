@@ -325,6 +325,12 @@ const EFFECT_PAINT = {
     _floatText(ctx, fx.text, fx.x, fx.y - 14 - t * 26, fx.big ? 26 : 16, '#ffe851');
   },
 
+  // 過度發炎：心臟周圍紅色光圈，並顯示扣血
+  inflame(ctx, fx, t) {
+    mapCircle(ctx, fx.x, fx.y, TILE * (0.4 + 0.5 * t), null, fx.color, 8 * (1 - t) + 1);
+    _floatText(ctx, fx.text, fx.x - 24, fx.y + 34 + t * 16, 20, fx.color);
+  },
+
   // 細胞縮小消失、碎片散開
   cellDeath(ctx, fx, t) {
     mapSprite(ctx, fx.spec, fx.x, fx.y, TILE * 0.68 * (1 - t));

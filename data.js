@@ -48,7 +48,7 @@ const RULES = {
   MOVE_COST: 10,
   // 無盡模式：打贏第 10 波後可繼續。之後每波血量 ×1.2、每 5 波一隻 Boss，每組敵人最多 40 隻
   // 敵人會攻擊細胞：細胞血量（依等級）、敵人每隔幾秒打一次距離 1 格內最近的細胞
-  UNIT_HP: [0, 50, 120, 250], ENEMY_ATTACK_RANGE: 1, ENEMY_ATTACK_INTERVAL: 1,
+  UNIT_HP: [0, 100, 220, 450], ENEMY_ATTACK_RANGE: 1, ENEMY_ATTACK_INTERVAL: 1,
   ENDLESS_HP_RATE: 1.2, ENDLESS_BOSS_EVERY: 5, ENDLESS_MAX_COUNT: 40, // 移動到空格或和別的細胞交換位置，每次花費的 ATP
   LATE_WAVE: 7, LATE_HP_RATE: 1.5,
   INFECTED_DMG_RATE: 0.25, BACTERIA_GROWTH: 1.2, FINAL_BOSS_RATE: 2, SPLIT_COUNT: 4,
@@ -178,19 +178,19 @@ const UNIT_TYPES = {
 
 const ENEMY_TYPES = {
   bacteria: {
-    id: 'bacteria', name: '細菌', hp: 60, speed: 1, reward: 6, leakDamage: 1, atk: 5,
+    id: 'bacteria', name: '細菌', hp: 60, speed: 1, reward: 6, leakDamage: 1, atk: 2,
     isBoss: false, isInfected: false, color: '#9ede76'
   },
   infected: {
-    id: 'infected', name: '病毒感染細胞', hp: 100, speed: 0.8, reward: 9, leakDamage: 1, atk: 8,
+    id: 'infected', name: '病毒感染細胞', hp: 100, speed: 0.8, reward: 9, leakDamage: 1, atk: 3,
     isBoss: false, isInfected: true, color: '#bd95f9'
   },
   parasite: {
-    id: 'parasite', name: '寄生蟲', hp: 600, speed: 0.4, reward: 18, leakDamage: 1, atk: 15,
+    id: 'parasite', name: '寄生蟲', hp: 600, speed: 0.4, reward: 18, leakDamage: 1, atk: 5,
     isBoss: false, isInfected: false, color: '#ffbe64'
   },
   boss: {
-    id: 'boss', name: '抗藥性細菌（Boss）', hp: 5000, speed: 0.3, reward: 60, leakDamage: 5, atk: 40,
+    id: 'boss', name: '抗藥性細菌（Boss）', hp: 5000, speed: 0.3, reward: 60, leakDamage: 5, atk: 12,
     isBoss: true, isInfected: false, color: '#ef6879'
   },
 };

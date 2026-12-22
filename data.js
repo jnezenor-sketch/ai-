@@ -22,7 +22,7 @@ const FIELD_NOTES = {
   memory_b: ['Memory B cell', '後天免疫', '再次遇到相同抗原時，記憶 B 細胞能更快參與抗體反應。', '適合反覆出現的細菌。'],
   helper_t: ['Helper T cell', '後天免疫', '透過細胞激素等訊號，協調其他免疫細胞的反應。', '放在多個攻擊細胞旁，自己不會攻擊。'],
   cytotoxic_t: ['Cytotoxic T cell', '後天免疫', '辨認目標呈現的特定抗原，誘導受感染的細胞死亡。', '對病毒感染細胞造成全額傷害。'],
-  regulatory_t: ['Regulatory T cell', '後天免疫', '抑制過強的免疫反應，協助維持免疫耐受。', '此版可用一般攻擊清理細菌。'],
+  regulatory_t: ['Regulatory T cell', '後天免疫', '抑制過強的免疫反應，協助維持免疫耐受。', '放在前線細胞旁邊，讓隊友撐更久；不同位置各放一隻比擠在一起好。'],
   activated_nk: ['Activated NK cell', '先天免疫', '活化後能釋放細胞毒性顆粒，協助清除受感染的細胞。', '可快速攻擊病毒感染細胞，造成全額傷害。'],
   bacteria: ['Bacterium', '病原體', '細菌是單細胞微生物，其中部分種類會引發感染。', '用中性球清理，成群時可用 NET 定身。', '每波血量成長 20%。'],
   infected: ['Virus-infected cell', '受感染的宿主細胞', '病毒在宿主細胞內複製，免疫系統能辨識並清除受感染的細胞。', '毒殺 T、NK 和活化 NK 打全額，其餘攻擊只剩 25%。', '第 4 波起出現。'],
@@ -169,7 +169,8 @@ const UNIT_TYPES = {
   regulatory_t: {
     id: 'regulatory_t', name: '調節 T', line: 'lymphoid', level: 3, label: '調', color: '#a7c7ff',
     atk: 30, atkSpeed: 1.2, range: 3, critRate: 0.35, critDmg: 1.45, hitsInfected: false,
-    evolvesTo: [], effect: '防止過度發炎扣血'
+    evolvesTo: [], effect: '周圍 1 格的細胞（含自己）受到的傷害減少 30%，不疊加',
+    guardRate: 0.3, guardRange: 1
   },
   activated_nk: {
     id: 'activated_nk', name: '活化 NK', line: 'lymphoid', level: 3, label: '活', color: '#ff81ba',

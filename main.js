@@ -17,7 +17,7 @@ function gameStart() {
     summonCount: 0, units: [], enemies: [], kills: 0, serial: 0, recycleLeft: 0,
     pending: null, selected: null, choice: null, paused: false,
     speed: RULES.SPEEDS[0], hint: '', hintLeft: 0, elapsed: 0,
-    cursor: null, drag: null, resultShown: false, endless: false, effects: []
+    cursor: null, drag: null, resultShown: false, endless: false, effects: [], scoreSent: null
   });
   _inspect('myeloid');
   ui.waveSeen = 0;
@@ -586,6 +586,7 @@ function _result() {
     record.textContent = '無盡模式撐到第 ' + game.wave + ' 波，最高紀錄第 ' + best + ' 波。';
     ui.content.append(record);
   }
+  leaderboardForm();
   if (win) {
     // 打贏第 10 波後可選擇繼續無盡模式
     const more = document.createElement('button');
@@ -625,6 +626,7 @@ function _initUI() {
   _setupJournal();
   ui.content = _el('content');
   _el('close').onclick = () => ui.modal.close();
+  leaderboardInit();
   _el('guide').onclick = _guide;
   _el('reset').onclick = () => {
     _open('重新開始？');

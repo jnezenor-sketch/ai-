@@ -472,7 +472,21 @@ function _entry(spec, choose = false) {
   const body = document.createElement('div');
   const info = document.createElement('small');
   body.append(spec.name, info);
-  if (spec.level) {
+  if (choose) {
+    // 分化選單：定位標籤、能力、適合時機，最後才是數值
+    const [role, skill, when] = CHOICE_NOTES[spec.id];
+    const tag = document.createElement('em');
+    const tip = document.createElement('small');
+    const stats = document.createElement('small');
+    tag.textContent = role;
+    info.textContent = skill;
+    tip.className = 'tip';
+    tip.textContent = '適合：' + when;
+    stats.className = 'numbers';
+    stats.textContent = spec.atk ? '攻擊 ' + spec.atk + ' · 攻速 ' + spec.atkSpeed + ' · 射程 ' + spec.range : '不攻擊';
+    info.before(tag);
+    body.append(tip, stats);
+  } else if (spec.level) {
     const paths = spec.evolvesTo.map(id => UNIT_TYPES[id].name).join('、');
     info.textContent = spec.effect + '。攻擊 ' + spec.atk + '，攻速 ' + spec.atkSpeed +
       '，射程 ' + spec.range + ' 格。' + (paths ? ' 可分化為' + paths + '。' : '');

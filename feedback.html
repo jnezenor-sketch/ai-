@@ -1,0 +1,145 @@
+<!doctype html>
+<!-- 檔案：feedback.html -->
+<!-- 負責：試玩回饋單。送到 Python Flask 後端（server/flask_app.py），不記名。 -->
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#b9e8dd">
+  <title>免疫塔防　試玩回饋</title>
+  <style>
+    :root { --ink: #183556; --paper: #fffcf0; --sea: #14756f; --gold: #ffd454; --edge: 3px solid var(--ink); }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100svh; padding: 20px 16px; display: grid; place-items: center;
+      color: var(--ink); font: 700 17px/1.5 'Microsoft JhengHei', 'PingFang TC', system-ui, sans-serif;
+      background: radial-gradient(ellipse at 49% 40%, #e5f9e4 5%, #b0e8dd 60%, #82cfcd);
+    }
+    main { width: 100%; max-width: 440px; padding: 22px 20px; background: var(--paper); border: var(--edge); border-radius: 22px; box-shadow: 0 6px 0 var(--ink); }
+    h1 { margin: 0; font-size: 26px; }
+    h1 + p { margin: 2px 0 0; font-weight: 400; }
+    fieldset { margin: 22px 0 0; padding: 0; border: 0; }
+    legend, .ask { display: block; margin: 0 0 8px; padding: 0; }
+    .row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+    .row label { position: relative; }
+    .row input { position: absolute; inset: 0; opacity: 0; margin: 0; width: 100%; height: 100%; cursor: pointer; }
+    .row span { display: grid; place-items: center; min-height: 48px; border: var(--edge); border-radius: 12px; background: #fff; }
+    .row input:checked + span { background: var(--gold); box-shadow: inset 0 -4px 0 #d9a800; }
+    .row input:focus-visible + span, textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid var(--sea); outline-offset: 2px; }
+    .ends { display: flex; justify-content: space-between; margin: 4px 2px 0; font-size: 14px; font-weight: 400; }
+    .ask { margin-top: 22px; }
+    textarea { width: 100%; min-height: 84px; padding: 10px 12px; border: var(--edge); border-radius: 12px; background: #fff; color: inherit; font: 400 17px/1.5 inherit; font-family: inherit; resize: vertical; }
+    button { width: 100%; min-height: 52px; margin-top: 18px; border: var(--edge); border-radius: 14px; background: var(--sea); color: #fff; font: inherit; font-size: 19px; cursor: pointer; box-shadow: 0 4px 0 var(--ink); }
+    button:disabled { opacity: .6; cursor: wait; }
+    #note { margin: 12px 0 0; min-height: 1.5em; }
+    .bar { display: grid; grid-template-columns: 4.5em 1fr 3em; gap: 10px; align-items: center; margin-top: 10px; }
+    .bar i { display: block; height: 18px; border-radius: 6px; background: var(--sea); }
+    .bar b { text-align: right; }
+    .big { margin: 18px 0 0; font-size: 20px; }
+    a { color: var(--sea); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>免疫塔防試玩回饋</h1>
+    <p>不記名，30 秒填完。</p>
+    <form id="form">
+      <fieldset>
+        <legend>好玩嗎？</legend>
+        <div class="row" id="fun"></div>
+        <div class="ends"><small>不好玩</small><small>很好玩</small></div>
+      </fieldset>
+      <fieldset>
+        <legend>難度覺得怎樣？</legend>
+        <div class="row" id="level"></div>
+      </fieldset>
+      <label class="ask" for="comment">哪裡看不懂，或最想改什麼？（可不填）</label>
+      <textarea id="comment" maxlength="200" placeholder="例如：不知道哪兩隻可以合成"></textarea>
+      <button id="send">送出回饋</button>
+      <p id="note" role="status"></p>
+    </form>
+    <section id="done" hidden></section>
+  </main>
+  <script>
+    const API = 'https://loshg.pythonanywhere.com/api/feedback';
+    const LEVELS = { easy: '太簡單', ok: '剛剛好', hard: '太難' };
+    const $ = id => document.getElementById(id);
+
+    // 做什麼：做出一排可以點的選項。
+    // 參數：box 為容器編號，items 為 [送出的值, 顯示的字] 陣列。
+    function choices(box, items) {
+      for (const [value, text] of items) {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        const span = document.createElement('span');
+        input.type = 'radio';
+        input.name = box;
+        input.value = value;
+        span.textContent = text;
+        label.append(input, span);
+        $(box).append(label);
+      }
+    }
+    choices('fun', [1, 2, 3, 4, 5].map(n => [n, n]));
+    choices('level', Object.entries(LEVELS));
+
+    // 做什麼：送出後顯示全班目前的統計（不顯示留言）。
+    // 參數：result 為後端回傳的 { count, fun, levels }。
+    function showResult(result) {
+      const add = (tag, text, cls = '') => {
+        const e = document.createElement(tag);
+        e.textContent = text;
+        e.className = cls;
+        $('done').append(e);
+        return e;
+      };
+      $('form').hidden = true;
+      $('done').hidden = false;
+      add('p', '收到了，謝謝你！', 'big');
+      add('p', '目前 ' + result.count + ' 人填寫，好玩平均 ' + result.fun + '／5 分');
+      for (const [key, text] of Object.entries(LEVELS)) {
+        const row = add('div', '', 'bar');
+        const name = document.createElement('span');
+        const track = document.createElement('span');
+        const bar = document.createElement('i');
+        const votes = document.createElement('b');
+        name.textContent = text;
+        votes.textContent = result.levels[key] + ' 票';
+        bar.style.width = result.levels[key] / result.count * 100 + '%';
+        track.append(bar);
+        row.append(name, track, votes);
+      }
+      const back = document.createElement('a');
+      back.href = './';
+      back.textContent = '再玩一局';
+      add('p', '').append(back);
+    }
+
+    $('form').onsubmit = async event => {
+      event.preventDefault();
+      const data = new FormData($('form'));
+      if (!data.get('fun') || !data.get('level')) {
+        $('note').textContent = '前兩題各選一個就可以送出。';
+        return;
+      }
+      $('send').disabled = true; // 避免連按重複送出
+      $('note').textContent = '送出中…';
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), 10000); // 最多等 10 秒
+      try {
+        const response = await fetch(API, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: stop.signal,
+          body: JSON.stringify({ fun: data.get('fun'), level: data.get('level'), comment: $('comment').value })
+        });
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        showResult(await response.json());
+      } catch (e) {
+        $('note').textContent = '沒有送出去，請再按一次。你填的內容還在。';
+        $('send').disabled = false;
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+  </script>
+</body>
+</html>

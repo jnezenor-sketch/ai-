@@ -30,7 +30,7 @@ const sound = { on: false, context: null, output: null, last: {} };
 function soundPlay(name) {
   if (!sound.on || sound.context?.state !== 'running') return;
   const now = sound.context.currentTime;
-  if (now - (sound.last[name] ?? -1) < (SOUND_GAP[name] || 0)) return;
+  if (now - (sound.last[name] ?? -Infinity) < (SOUND_GAP[name] || 0)) return;
   sound.last[name] = now;
   for (const [delay, from, to, length, volume, wave] of SOUNDS[name]) {
     const start = now + delay;

@@ -15,6 +15,8 @@ GAME_SITE = "https://jnezenor-sketch.github.io"
 MODES = ("normal", "endless")   # 一般模式、無盡模式分開排名
 NORMAL_WAVES = 10               # 一般模式最多 10 波
 TOP = 10                        # 排行榜顯示前幾名
+# 誰的成績比較好：波次 → 剩餘健康值 → 擊倒數 → 時間短的在前
+BETTER = "wave DESC, health DESC, kills DESC, seconds, id"
 
 
 def connect():
@@ -28,11 +30,15 @@ def connect():
 
 
 def top_scores(mode):
-    """取出某個模式的前幾名：波次 → 剩餘健康值 → 擊倒數 → 時間短的在前。"""
+    """取出某個模式的前幾名，同一個名字只留最好的一筆。"""
     conn = connect()
-    rows = conn.execute(
-        "SELECT id, name, wave, health, kills, seconds FROM scores WHERE mode = ? "
-        "ORDER BY wave DESC, health DESC, kills DESC, seconds, id LIMIT ?", (mode, TOP)).fetchall()
+    # 內層：每個名字各自排名，nth = 1 就是那個人最好的成績
+    # 外層：只拿每個人的第 1 名，再全部一起排
+    rows = conn.execute(f"""
+        SELECT id, name, wave, health, kills, seconds FROM (
+            SELECT *, ROW_NUMBER() OVER (PARTITION BY name ORDER BY {BETTER}) AS nth
+            FROM scores WHERE mode = ?)
+        WHERE nth = 1 ORDER BY {BETTER} LIMIT ?""", (mode, TOP)).fetchall()
     conn.close()
     keys = ("id", "name", "wave", "health", "kills", "seconds")
     return [dict(zip(keys, row)) for row in rows]

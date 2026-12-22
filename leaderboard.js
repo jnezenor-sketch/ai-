@@ -23,9 +23,9 @@ async function _scoreFetch(path, options = {}) {
 }
 
 // 做什麼：畫出名次表。名字用 textContent 放入，不會被當成程式碼執行。
-// 參數：box 為容器，scores 為成績陣列，mineId 為自己剛上傳的編號。
+// 參數：box 為容器，scores 為成績陣列，mine 為自己剛上傳的 { id, name }（可省略）。
 // 回傳：無。
-function _scoreTable(box, scores, mineId) {
+function _scoreTable(box, scores, mine) {
   if (!scores.length) {
     box.textContent = '還沒有人上榜，來當第一個！';
     return;
@@ -39,17 +39,25 @@ function _scoreTable(box, scores, mineId) {
     name.textContent = score.name;
     info.textContent = '第 ' + score.wave + ' 波 · ' + score.kills + ' 隻' +
       (score.health ? ' · ♥ ' + score.health : '');
-    if (score.id === mineId) row.className = 'mine';
+    if (score.name === mine?.name) row.className = 'mine';
     row.append(name, info);
     list.append(row);
   }
   box.replaceChildren(list);
+  // 同一個名字只留最好的一筆，這次沒進步就提醒玩家
+  if (mine && !scores.some(score => score.id === mine.id)) {
+    const note = document.createElement('p');
+    note.textContent = scores.some(score => score.name === mine.name)
+      ? '這次沒有超過「' + mine.name + '」的最高紀錄，榜上保留最好的成績。'
+      : '成績已上傳，這次沒有進前 10 名。';
+    box.prepend(note);
+  }
 }
 
 // 做什麼：打開排行榜視窗，可切換一般和無盡模式。
-// 參數：mode 為模式，mineId 為要標示的成績編號，ready 為已經拿到的成績（可省略）。
+// 參數：mode 為模式，mine 為自己剛上傳的 { id, name }，ready 為已經拿到的成績（可省略）。
 // 回傳：無。
-async function leaderboardOpen(mode = 'normal', mineId = null, ready = null) {
+async function leaderboardOpen(mode = 'normal', mine = null, ready = null) {
   _open('排行榜');
   const tabs = document.createElement('div');
   tabs.className = 'tabs';
@@ -77,7 +85,7 @@ async function leaderboardOpen(mode = 'normal', mineId = null, ready = null) {
   }
   try {
     const scores = ready || (await _scoreFetch('/api/scores?mode=' + mode)).scores;
-    _scoreTable(box, scores, mineId);
+    _scoreTable(box, scores, mine);
   } catch (e) {
     box.textContent = '連不到排行榜，請晚點再試。遊戲不受影響。';
   }
@@ -109,7 +117,7 @@ function leaderboardForm() {
   form.append(input, send, note);
   form.onsubmit = async event => {
     event.preventDefault();
-    const name = input.value.trim();
+    const name = input.value.trim().replace(/\s+/g, ' '); // 和後端一樣合併多餘空白
     if (!name) {
       note.textContent = '請先輸入名字。';
       return;
@@ -125,7 +133,7 @@ function leaderboardForm() {
       try { localStorage.setItem('playerName', name); } catch (e) {}
       note.textContent = '上傳成功！';
       // 玩家還停在結算畫面才切換到排行榜
-      if (ui.modal.open && form.isConnected) leaderboardOpen(score.mode, saved.id, saved.scores);
+      if (ui.modal.open && form.isConnected) leaderboardOpen(score.mode, { id: saved.id, name }, saved.scores);
     } catch (e) {
       note.textContent = '上傳失敗，請再試一次。遊戲不受影響。';
       send.disabled = false;

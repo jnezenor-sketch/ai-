@@ -56,6 +56,7 @@ function enemyTakeDamage(enemy, amount) {
   gameAddAtp(spec.reward);
   const pos = enemyPosition(enemy);
   gameAddEffect('enemyDeath', pos.x, pos.y, { color: spec.color, big: spec.isBoss, text: '+' + spec.reward });
+  soundPlay(spec.isBoss ? 'boss' : 'kill');
   gameCountKill();
   if (spec.isBoss) {
     for (let i = 0; i < RULES.SPLIT_COUNT; i++) {

@@ -72,6 +72,7 @@ function unitPlace(unit, row, col) {
   if (unit === game.pending) {
     gameAddUnit(unit);
     gameSetPending(null);
+    soundPlay('summon');
   } else if (!game.units.includes(unit)) {
     return false;
   }
@@ -130,6 +131,7 @@ function unitMerge(unitA, unitB) {
   gameRemoveUnit(unitA);
   gameRemoveUnit(unitB);
   gameAddUnit(result);
+  soundPlay('merge' + UNIT_TYPES[typeId].level);
   return result;
 }
 

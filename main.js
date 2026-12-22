@@ -457,6 +457,7 @@ function _hud() {
 }
 
 function _open(title) {
+  ui.pressed = false;
   game.drag = null;
   _text('modalTitle', title);
   if (ui.content.contains(ui.panel)) _el('journal').append(ui.panel);
@@ -615,6 +616,14 @@ function _initUI() {
   ui.ctx = ui.field.getContext('2d');
   ui.ctx.scale(2, 2);
   ui.modal = _el('modal');
+  // 手指在戰場放開時若剛好跳出視窗，瀏覽器會把那一下也算成點擊，誤按到視窗裡的按鈕。
+  // 所以要在視窗裡重新按下，點擊才有效；鍵盤操作的 detail 是 0，不受影響。
+  ui.modal.addEventListener('pointerdown', () => { ui.pressed = true; }, true);
+  ui.modal.addEventListener('click', event => {
+    if (!event.detail || ui.pressed) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
   ui.modal.onclose = () => {
     if (!ui.modal.open) _el('journal').append(ui.panel);
     ui.dirty = true;
